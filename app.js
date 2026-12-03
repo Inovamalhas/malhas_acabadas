@@ -31,11 +31,13 @@ function toast(msg) {
   setTimeout(() => t.classList.add("hidden"), 2500);
 }
 
+let userEmail = "";
 /* ---------- Autenticação ---------- */
 async function arrancar() {
   const { data } = await db.auth.getSession();
+  userEmail = data.session?.user?.email || "";
   mostrar(!!data.session);
-  db.auth.onAuthStateChange((_e, s) => mostrar(!!s));
+  db.auth.onAuthStateChange((_e, s) => { userEmail = s?.user?.email || ""; mostrar(!!s); });
 }
 function mostrar(logado) {
   $("#login").classList.toggle("hidden", logado);
@@ -278,7 +280,7 @@ function abrirEnc(e) {
   if (!$("#modal").open) $("#modal").showModal();
   if (e) { $("#guiaForm").data.value = hoje(); refrescarModal(); carregarGuias(); }
 }
-$("#btnNova").onclick = () => (vista === "amo" ? abrirAmo(null) : abrirEnc(null));
+$("#btnNova").onclick = () => (vista === "amo" ? abrirAmo(null) : vista === "car" ? abrirCar(null) : abrirEnc(null));
 $("#btnFechar").onclick = () => $("#modal").close();
 
 formEnc.addEventListener("submit", async (ev) => {
@@ -455,10 +457,8 @@ function mudarVista(v) {
   $("#vEnc").classList.toggle("hidden", v !== "enc");
   $("#vAmo").classList.toggle("hidden", v !== "amo");
   $("#vCar").classList.toggle("hidden", v !== "car");
-  document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("ativo", b.dataset.vista === (v === "car" ? "amo" : v)));
-  $("#btnNova").innerHTML = '+ Nova<span class="so-pc"> ' + (v === "enc" ? "encomenda" : "amostra") + "</span>";
-  $("#btnNova").classList.toggle("hidden", v === "car");
-  $("#btnNovoPed").classList.toggle("hidden", v === "enc");
+  document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("ativo", b.dataset.vista === v));
+  $("#btnNova").innerHTML = "+ Nov" + (v === "car" ? 'o<span class="so-pc"> pedido</span>' : 'a<span class="so-pc"> ' + (v === "enc" ? "encomenda" : "amostra") + "</span>");
   if (v === "amo") desenharAmostras();
   if (v === "car") desenharCartazes();
   window.scrollTo({ top: 0 });
@@ -501,12 +501,13 @@ function desenharAmostras() {
 
 function cartaoAmo(am) {
   const st = estadoStock(am), s = stockDe(am), usos = usosDe(am).length;
-  const carac = [am.composicao, am.gramagem ? `${numPT(am.gramagem, 1)} g/m²` : "", am.largura_cm ? `${numPT(am.largura_cm, 1)} cm` : "",
-    am.ligamento, am.acabamento].filter(Boolean);
-  return `<div class="card amo ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
-    <div class="linha1"><span class="ref">${esc(am.referencia)}</span><span class="stock s-${st}">${numPT(s)} m</span></div>
+  // chips coloridos como os painéis da ficha: composição (violeta), gramagem/largura/ligamento/acabamento (azul)
+  const carac = [[am.composicao, "c-comp"], [am.gramagem ? `${numPT(am.gramagem, 1)} g/m²` : "", "c-med"], [am.largura_cm ? `${numPT(am.largura_cm, 1)} cm` : "", "c-med"],
+    [am.ligamento, "c-acab"], [am.acabamento, "c-acab"]].filter((c) => c[0]);
+  return `<div class="card amo s-${st} ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
+    <div class="linha1"><span class="ref">${esc(am.referencia)}</span><span class="linha-dir"><span class="stock s-${st}">${numPT(s)} m</span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>
     <div class="sub">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</div>
-    ${carac.length ? `<div class="carac">${carac.map((c) => `<span>${esc(c)}</span>`).join("")}</div>` : ""}
+    ${carac.length ? `<div class="carac">${carac.map((c) => `<span class="${c[1]}">${esc(c[0])}</span>`).join("")}</div>` : ""}
     <div class="amo-info">
       ${am.preco != null ? `<span>💶 ${numPT(am.preco)} €/${am.preco_unidade}</span>` : ""}
       ${am.localizacao ? `<span>📍 ${esc(am.localizacao)}</span>` : ""}
@@ -521,6 +522,8 @@ $("#pesqAmo").addEventListener("input", desenharAmostras);
 $("#soBaixo").addEventListener("change", desenharAmostras);
 $("#verInativas").addEventListener("change", desenharAmostras);
 $("#listaAmo").addEventListener("click", (ev) => {
+  const d = ev.target.closest("[data-del-amo]");
+  if (d) { ev.stopPropagation(); return apagarAmostra(amostras.find((x) => x.id === d.dataset.delAmo)); }
   const c = ev.target.closest("[data-amo]");
   if (c) abrirAmo(amostras.find((x) => x.id === c.dataset.amo));
 });
@@ -567,15 +570,17 @@ formAmo.addEventListener("submit", async (ev) => {
   else $("#modalAmo").close();
 });
 
-$("#btnApagarAmo").onclick = async () => {
-  if (!amoAtual) return;
-  const n = usosDe(amoAtual).length;
-  if (!confirm(`Apagar a amostra ${amoAtual.referencia} e todo o seu histórico de stock?` +
+async function apagarAmostra(am) {
+  if (!am) return;
+  const n = usosDe(am).length;
+  if (!confirm(`Eliminar a amostra ${am.referencia} e todo o seu histórico de stock?\n\nNão é possível desfazer.` +
       (n ? `\n\nEstá ligada a ${n} artigo(s) de encomendas; as encomendas mantêm-se, só perdem a ligação à amostra.` : ""))) return;
-  const { error } = await db.from("amostras").delete().eq("id", amoAtual.id);
+  const { error } = await db.from("amostras").delete().eq("id", am.id);
   if (error) return toast("Erro: " + error.message);
-  amoAtual = null; $("#modalAmo").close(); toast("Amostra apagada"); carregar();
-};
+  if (amoAtual && amoAtual.id === am.id) { amoAtual = null; $("#modalAmo").close(); }
+  toast("Amostra eliminada"); carregar();
+}
+$("#btnApagarAmo").onclick = () => apagarAmostra(amoAtual);
 
 function atualizarModalAmo() {
   if (!amoAtual || !$("#modalAmo").open) return;
@@ -698,8 +703,8 @@ function celulaEtq(am, c) {
   return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt">
     <div class="etq-txt"><div class="etq-ref">${esc(am.referencia)}</div>
       <div class="etq-desc">${esc(am.descricao || "")}</div>
-      ${am.acabamento ? `<div class="etq-linha"><b>Acabamento:</b> ${esc(am.acabamento)}</div>` : ""}
-      ${l("Largura:", am.largura_cm, " cm")}${l("Gramagem:", am.gramagem, " g/m²")}</div>
+      ${am.composicao ? `<div class="etq-linha etq-comp"><b>Composição:</b> ${esc(am.composicao)}</div>` : ""}
+      ${l("Gramagem:", am.gramagem, " g/m²")}${l("Largura:", am.largura_cm, " cm")}</div>
     <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;
 }
 function paginasEtq(c) {
@@ -719,9 +724,9 @@ function paginasEtq(c) {
 function desenharListaEtq() {
   const q = $("#etqPesq").value.trim().toLowerCase(), por = cfgEtq().porFolha;
   const lista = amostras.filter((a) => (a.ativa || etqSel.has(a.id)) &&
-    (!q || [a.referencia, a.descricao, a.acabamento].some((v) => (v || "").toLowerCase().includes(q)))).sort(porRef);
+    (!q || [a.referencia, a.descricao, a.composicao].some((v) => (v || "").toLowerCase().includes(q)))).sort(porRef);
   $("#etqLista").innerHTML = lista.length ? lista.map((a) => `<div class="sel-item ${etqSel.has(a.id) ? "marcada" : ""}">
-      <label><input type="checkbox" data-etq="${a.id}" ${etqSel.has(a.id) ? "checked" : ""}> <b>${esc(a.referencia)}</b> <span>${esc(a.descricao)}</span> <small class="muted">${esc(a.acabamento || "")}</small></label>
+      <label><input type="checkbox" data-etq="${a.id}" ${etqSel.has(a.id) ? "checked" : ""}> <b>${esc(a.referencia)}</b> <span>${esc(a.descricao)}</span> <small class="muted">${esc(a.composicao || "")}</small></label>
       <input type="number" class="copias" min="1" max="99" value="${etqSel.get(a.id) || por}" data-copias="${a.id}" title="Etiquetas">
     </div>`).join("") : `<p class="muted" style="padding:.5rem">Sem amostras.</p>`;
 }
@@ -874,7 +879,7 @@ function desenharClientes() {
     : `<p class="muted" style="padding:.6rem">${clientes.length ? "Nenhum cliente com esta pesquisa." : "Ainda não há clientes. Toque em “+ Novo cliente”."}</p>`;
 }
 function abrirClientes() { $("#pesqCli").value = ""; desenharClientes(); if (!$("#modalClientes").open) $("#modalClientes").showModal(); }
-["#btnClientes", "#btnClientes2"].forEach((s) => $(s).onclick = abrirClientes);
+$("#btnClientes2").onclick = abrirClientes;
 $("#btnFecharClientes").onclick = () => $("#modalClientes").close();
 $("#pesqCli").addEventListener("input", desenharClientes);
 $("#listaCli").addEventListener("click", (ev) => {
@@ -946,22 +951,21 @@ function desenharCartazes() {
 function cartaoCar(p) {
   const it = [...(p.cartazes_itens || [])].sort(porRef);
   const criado = new Date(p.criado_em).toLocaleDateString("pt-PT");
-  return `<div class="card car" data-car="${p.id}">
-    <div class="linha1"><span class="ref">${esc(p.cliente)}${p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span></div>
+  return `<div class="card car est-${p.estado}" data-car="${p.id}">
+    <div class="linha1"><span class="ref">${esc(p.cliente)}${p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="linha-dir"><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span><button type="button" class="btn-lixo" data-del-car="${p.id}" title="Eliminar pedido" aria-label="Eliminar pedido de ${esc(p.cliente)}">🗑</button></span></div>
     ${p.contacto || p.telefone ? `<div class="sub">${esc([p.contacto, p.telefone].filter(Boolean).join(" · "))}</div>` : ""}
     <div class="carac">${it.slice(0, 8).map((i) => `<span>${esc(i.referencia)}</span>`).join("")}${it.length > 8 ? `<span>+${it.length - 8}</span>` : ""}</div>
-    <div class="amo-info"><span>📅 ${criado}</span><span>${it.length} referência${it.length === 1 ? "" : "s"}</span><span>${totalCartazes(p)} cartaz${totalCartazes(p) === 1 ? "" : "es"}</span></div>
+    <div class="amo-info"><span>📅 ${criado}</span><span>${it.length} referência${it.length === 1 ? "" : "s"}</span><span>${totalCartazes(p)} cartaz${totalCartazes(p) === 1 ? "" : "es"}</span>${p.email_enviado_em ? `<span class="env-ok">✉ enviado ${new Date(p.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : ""}</div>
   </div>`;
 }
 $("#pesqCar").addEventListener("input", desenharCartazes);
 $("#filtroCar").addEventListener("change", desenharCartazes);
 $("#listaCar").addEventListener("click", (ev) => {
+  const d = ev.target.closest("[data-del-car]");
+  if (d) { ev.stopPropagation(); return apagarPedido(pedidos.find((x) => x.id === d.dataset.delCar)); }
   const c = ev.target.closest("[data-car]");
   if (c) abrirCar(pedidos.find((x) => x.id === c.dataset.car));
 });
-$("#btnPedidos").onclick = () => mudarVista("car");
-$("#btnVoltarAmo").onclick = () => mudarVista("amo");
-$("#btnNovoPed").onclick = () => abrirCar(null);
 
 /* -- cliente dentro do pedido: da lista, ou provisório até ser confirmado -- */
 const CAMPOS_CLI_CAR = ["cliente", "contacto", "telefone", "email", "morada"];
@@ -1076,6 +1080,7 @@ function abrirCar(p) {
   $("#carTitulo").textContent = p ? "Pedido de cartazes – " + p.cliente : "Novo pedido de cartazes";
   $("#btnApagarCar").classList.toggle("hidden", !p);
   $("#carInfo").textContent = "";
+  $("#carCopias").value = copiasPadrao(); mostrarDestinos();
   desenharLinhas();
   if (!$("#modalCar").open) $("#modalCar").showModal();
 }
@@ -1118,40 +1123,202 @@ formCar.addEventListener("submit", async (ev) => {
 $("#btnCarConfirmar").onclick = async () => {
   if (await guardarCar("a_preparar", true)) { toast("Pedido confirmado"); $("#modalCar").close(); }
 };
-$("#btnApagarCar").onclick = async () => {
-  if (!carAtual || !confirm(`Apagar o pedido de cartazes de ${carAtual.cliente}?`)) return;
-  const { error } = await db.from("cartazes_pedidos").delete().eq("id", carAtual.id);
+async function apagarPedido(p) {
+  if (!p || !confirm(`Eliminar o pedido de cartazes de ${p.cliente}?\n\nNão é possível desfazer.`)) return;
+  const { error } = await db.from("cartazes_pedidos").delete().eq("id", p.id);
   if (error) return toast("Erro: " + error.message);
-  carAtual = null; $("#modalCar").close(); toast("Pedido apagado"); carregar();
-};
-
-/* -- PDF (a janela de impressão do telemóvel/PC permite "Guardar como PDF") e email -- */
-const linhasOrdenadas = () => [...carSel.values()].sort(porRef);
-function documentoPedido(p) {
-  const it = linhasOrdenadas(), cli = [p.morada, [p.contacto, p.telefone].filter(Boolean).join(" · "), p.email].filter(Boolean);
-  const nCart = it.reduce((s, l) => s + l.cartazes, 0), nMet = it.reduce((s, l) => s + (l.metros || 0), 0);
-  return `<div class="doc-pedido"><h1>Pedido de cartazes</h1>
-    <div class="dp-sub">Data: ${new Date(p.criado_em || Date.now()).toLocaleDateString("pt-PT")}</div>
-    <div class="dp-cli"><b>${esc(p.cliente)}</b>${cli.map((x) => "<br>" + esc(x)).join("")}</div>
-    <table><thead><tr><th>Referência</th><th>Artigo</th><th>Cartazes</th><th>Metros de malha</th></tr></thead><tbody>
-    ${it.map((l) => `<tr><td><b>${esc(l.referencia)}</b></td><td>${esc(l.descricao || "")}</td><td class="n">${l.cartazes}</td><td class="n">${l.metros ? esc(numPT(l.metros, 2)) + " m" : "—"}</td></tr>`).join("")}
-    </tbody><tfoot><tr><th colspan="2">Total</th><th class="n">${nCart}</th><th class="n">${nMet ? esc(numPT(nMet, 2)) + " m" : "—"}</th></tr></tfoot></table>
-    ${p.notas ? `<p><b>Observações:</b> ${esc(p.notas)}</p>` : ""}
-    <div class="dp-ass">${esc(assinatura()).replace(/\n/g, "<br>")}</div></div>`;
+  if (carAtual && carAtual.id === p.id) { carAtual = null; $("#modalCar").close(); }
+  toast("Pedido eliminado"); carregar();
 }
+$("#btnApagarCar").onclick = () => apagarPedido(carAtual);
+
+/* -- PDF do pedido: gerado na própria app (sem bibliotecas externas), com fontes padrão Helvetica -- */
+const linhasOrdenadas = () => [...carSel.values()].sort(porRef);
+function novoPdf() {
+  const W = 595.28, H = 841.89, paginas = [];
+  const cx = document.createElement("canvas").getContext("2d");
+  const WIN = { "–": 0x96, "—": 0x97, "€": 0x80, "•": 0x95, "“": 0x93, "”": 0x94, "‘": 0x91, "’": 0x92, "…": 0x85 };
+  const lat = (s) => String(s).replace(/[\r\n\t]+/g, " ").replace(/[^\x20-\x7e\xa0-\xff]/g, (c) => (WIN[c] ? String.fromCharCode(WIN[c]) : "?"))
+    .replace(/[\\()]/g, "\\$&");
+  const cor = (c) => c.map((v) => (v / 255).toFixed(3)).join(" ");
+  const ops = () => paginas[paginas.length - 1];
+  const api = {
+    W, H,
+    pagina() { paginas.push([]); },
+    larg(t, sz, neg) { cx.font = `${neg ? "bold " : ""}${sz}px Arial, Helvetica, sans-serif`; return cx.measureText(String(t)).width; },
+    quebrar(t, max, sz, neg) { // parte o texto em linhas que cabem em "max"
+      const out = [];
+      for (const par of String(t).split(/\n/)) {
+        let linha = "";
+        for (const pal of par.split(/\s+/).filter(Boolean)) {
+          const prova = linha ? linha + " " + pal : pal;
+          if (api.larg(prova, sz, neg) <= max || !linha) linha = prova; else { out.push(linha); linha = pal; }
+        }
+        out.push(linha);
+      }
+      return out;
+    },
+    texto(x, y, t, { sz = 10, neg = false, c = [17, 24, 39], dir = false } = {}) { // y = linha de base, medido a partir do topo
+      const px = dir ? x - api.larg(t, sz, neg) : x;
+      ops().push(`BT /${neg ? "F2" : "F1"} ${sz} Tf ${cor(c)} rg ${px.toFixed(2)} ${(H - y).toFixed(2)} Td (${lat(t)}) Tj ET`);
+    },
+    rect(x, y, w, h, c) { ops().push(`${cor(c)} rg ${x.toFixed(2)} ${(H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); },
+    caixa(x, y, w, h, c, esp = 0.8) { ops().push(`${cor(c)} RG ${esp} w ${x.toFixed(2)} ${(H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`); },
+    linha(x1, y1, x2, y2, c, esp = 0.6) { ops().push(`${cor(c)} RG ${esp} w ${x1.toFixed(2)} ${(H - y1).toFixed(2)} m ${x2.toFixed(2)} ${(H - y2).toFixed(2)} l S`); },
+    n: () => paginas.length,
+    texto_(i) { return paginas[i]; },
+    ficheiro() { // todos os caracteres são Latin-1 (1 byte), por isso length = nº de bytes
+      let out = "%PDF-1.4\n"; const off = [], n = paginas.length;
+      const add = (k, s) => { off[k] = out.length; out += `${k} 0 obj\n${s}\nendobj\n`; };
+      add(1, "<< /Type /Catalog /Pages 2 0 R >>");
+      add(2, `<< /Type /Pages /Kids [${paginas.map((_, i) => `${6 + 2 * i} 0 R`).join(" ")}] /Count ${n} >>`);
+      add(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+      add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      paginas.forEach((o, i) => {
+        const c = o.join("\n");
+        add(5 + 2 * i, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+        add(6 + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`);
+      });
+      const N = 5 + 2 * n, xr = out.length;
+      out += `xref\n0 ${N}\n0000000000 65535 f \n`;
+      for (let i = 1; i < N; i++) out += String(off[i]).padStart(10, "0") + " 00000 n \n";
+      out += `trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+      return out;
+    },
+  };
+  return api;
+}
+const pdfBase64 = (s) => btoa(s);
+const pdfBlob = (s) => new Blob([Uint8Array.from(s, (c) => c.charCodeAt(0))], { type: "application/pdf" });
+
+function pdfPedido(p, linhas) {
+  const pdf = novoPdf(), { W, H } = pdf, M = 40, CW = W - 2 * M;
+  const TEAL = [15, 118, 110], VIOL = [124, 58, 237], CINZA = [107, 114, 128], ZEBRA = [240, 253, 250], BR = [255, 255, 255];
+  const col = { ref: M + 8, art: M + 100, cart: M + CW - 110, met: M + CW - 8 };
+  const wArt = col.cart - 60 - col.art;
+  let y = 0;
+  const cabecalhoTabela = () => {
+    pdf.rect(M, y, CW, 22, TEAL);
+    pdf.texto(col.ref, y + 15, "Referência", { sz: 10, neg: true, c: BR }); pdf.texto(col.art, y + 15, "Artigo", { sz: 10, neg: true, c: BR });
+    pdf.texto(col.cart, y + 15, "Cartazes", { sz: 10, neg: true, c: BR, dir: true }); pdf.texto(col.met, y + 15, "Metros de malha", { sz: 10, neg: true, c: BR, dir: true });
+    y += 22;
+  };
+  const novaPagina = () => { pdf.pagina(); y = M; };
+  pdf.pagina();
+  // faixa de título
+  pdf.rect(0, 0, W, 78, TEAL);
+  pdf.texto(M, 46, "Pedido de cartazes", { sz: 24, neg: true, c: BR });
+  pdf.texto(W - M, 46, new Date(p.criado_em || Date.now()).toLocaleDateString("pt-PT"), { sz: 12, c: BR, dir: true });
+  y = 104;
+  // cliente
+  const cli = [p.morada, [p.contacto && "Contacto: " + p.contacto, p.telefone && "Tel.: " + p.telefone].filter(Boolean).join("   ·   "), p.email].filter(Boolean);
+  const hCli = 40 + cli.length * 15;
+  pdf.rect(M, y, CW, hCli, [245, 243, 255]); pdf.rect(M, y, 5, hCli, VIOL);
+  pdf.texto(M + 16, y + 17, "CLIENTE", { sz: 8.5, neg: true, c: VIOL });
+  pdf.texto(M + 16, y + 36, p.cliente, { sz: 15, neg: true });
+  cli.forEach((l, i) => pdf.texto(M + 16, y + 54 + i * 15, l, { sz: 10.5, c: [55, 65, 81] }));
+  y += hCli + 22;
+  // tabela
+  cabecalhoTabela();
+  linhas.forEach((l, i) => {
+    const nl = pdf.quebrar(l.descricao || "", wArt, 10.5, false), h = Math.max(1, nl.length) * 13.5 + 10;
+    if (y + h > H - M - 40) { novaPagina(); cabecalhoTabela(); }
+    if (i % 2 === 0) pdf.rect(M, y, CW, h, ZEBRA);
+    pdf.texto(col.ref, y + 15, l.referencia, { sz: 11, neg: true });
+    nl.forEach((t, k) => pdf.texto(col.art, y + 15 + k * 13.5, t, { sz: 10.5 }));
+    pdf.texto(col.cart, y + 15, String(l.cartazes), { sz: 11, neg: true, dir: true });
+    pdf.texto(col.met, y + 15, l.metros ? numPT(l.metros, 2) + " m" : "—", { sz: 11, dir: true, c: l.metros ? [17, 24, 39] : CINZA });
+    pdf.linha(M, y + h, M + CW, y + h, [209, 213, 219], 0.4);
+    y += h;
+  });
+  const nCart = linhas.reduce((s, l) => s + l.cartazes, 0), nMet = linhas.reduce((s, l) => s + (l.metros || 0), 0);
+  if (y + 30 > H - M - 40) { novaPagina(); }
+  pdf.rect(M, y, CW, 26, [204, 251, 241]);
+  pdf.texto(col.ref, y + 17, `Total · ${linhas.length} referência${linhas.length === 1 ? "" : "s"}`, { sz: 11, neg: true });
+  pdf.texto(col.cart, y + 17, String(nCart), { sz: 12, neg: true, dir: true });
+  pdf.texto(col.met, y + 17, nMet ? numPT(nMet, 2) + " m" : "—", { sz: 12, neg: true, dir: true });
+  y += 26 + 24;
+  if (p.notas) {
+    const nl = pdf.quebrar(p.notas, CW - 16, 10.5, false);
+    if (y + 30 + nl.length * 14 > H - M - 40) novaPagina();
+    pdf.texto(M, y, "Observações", { sz: 10, neg: true, c: TEAL }); y += 16;
+    nl.forEach((t) => { pdf.texto(M + 8, y, t, { sz: 10.5 }); y += 14; });
+    y += 14;
+  }
+  const ass = assinatura().split("\n");
+  if (y + ass.length * 14 + 10 > H - M - 30) novaPagina();
+  y += 6; ass.forEach((t, i) => { pdf.texto(M, y + i * 14, t, { sz: 10.5, neg: i === 0 }); });
+  // rodapé em todas as páginas
+  const total = pdf.n();
+  for (let i = 0; i < total; i++) {
+    const nota = `Pedido registado por ${userEmail || "—"}`;
+    pdf.texto_(i).push(""); // garante que a página existe
+    const antes = pdf.texto_(i);
+    antes.push(`BT /F1 8.5 Tf 0.420 0.447 0.502 rg ${M} 28 Td (${nota.replace(/[^\x20-\x7e\xa0-\xff]/g, "?").replace(/[\\()]/g, "\\$&")}) Tj ET`);
+    const pg = `Página ${i + 1}/${total}`;
+    antes.push(`BT /F1 8.5 Tf 0.420 0.447 0.502 rg ${(W - M - pdf.larg(pg, 8.5)).toFixed(2)} 28 Td (${pg}) Tj ET`);
+  }
+  return pdf.ficheiro();
+}
+const nomePdf = (p) => "Pedido-cartazes-" + p.cliente.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" +
+  new Date(p.criado_em || Date.now()).toISOString().slice(0, 10) + ".pdf";
+
 $("#btnCarPdf").onclick = async () => {
   const p = await guardarCar(null, true); if (!p) return;
-  $("#carInfo").textContent = "Na janela de impressão escolha “Guardar como PDF” e depois partilhe o ficheiro por email.";
-  imprimirHtml(documentoPedido(p), `@page{size:A4;margin:15mm}`);
+  const url = URL.createObjectURL(pdfBlob(pdfPedido(p, linhasOrdenadas())));
+  const a = document.createElement("a"); a.href = url; a.download = nomePdf(p); document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  $("#carInfo").textContent = "PDF descarregado: " + nomePdf(p);
 };
-$("#btnCarMailto").onclick = async () => {
-  const p = await guardarCar(null, true); if (!p) return;
-  const nome = (p.contacto || "").trim();
-  const linhas = linhasOrdenadas().map((l) => `• ${l.referencia}${l.descricao ? " – " + l.descricao : ""}: ${l.cartazes} cartaz${l.cartazes === 1 ? "" : "es"}` +
-    (l.metros ? ` + ${numPT(l.metros, 2)} m de malha` : "")).join("\r\n");
-  const corpo = `${nome ? "Caro(a) " + nome + "," : "Exmos. Senhores,"}\r\n\r\nObrigado pela sua visita. Estamos a preparar o envio dos cartazes pedidos:\r\n\r\n${linhas}\r\n\r\n` +
-    `Com os melhores cumprimentos,\r\n${assinatura()}`;
-  window.location.href = `mailto:${encodeURIComponent(p.email || "")}?subject=${encodeURIComponent("Pedido de cartazes")}&body=${encodeURIComponent(corpo)}`;
+
+/* -- envio por email com o PDF em anexo (função do Supabase + Resend) -- */
+const EMAIL_RE = /^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/;
+const COPIAS_KEY = "malhas_copias_email";
+const copiasPadrao = () => {
+  try { const v = localStorage.getItem(COPIAS_KEY); if (v !== null) return v; } catch { /* ignora */ }
+  return (window.APP_CONFIG && window.APP_CONFIG.EMAIL_GERAL) || "geral@inovamalhas.pt";
+};
+function destinosEmail() { // cliente (para), utilizador + cópias (cc)
+  const cliente = formCar.email.value.trim().toLowerCase();
+  const lista = $("#carCopias").value.split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const invalidos = lista.filter((e) => !EMAIL_RE.test(e));
+  const copias = [...new Set(lista.filter((e) => EMAIL_RE.test(e) && e !== cliente && e !== userEmail.toLowerCase()))];
+  return { cliente, copias, invalidos, eu: userEmail };
+}
+function mostrarDestinos() {
+  const d = destinosEmail();
+  $("#carDestinos").innerHTML = `Para: <b>${esc(d.cliente || "— (falta o email do cliente)")}</b> · Cópia: <b>${esc([d.eu, ...d.copias].filter(Boolean).join(", ") || "—")}</b>`;
+}
+["input", "change"].forEach((ev) => { $("#carCopias").addEventListener(ev, mostrarDestinos); formCar.email.addEventListener(ev, mostrarDestinos); });
+$("#carCliSel").addEventListener("change", mostrarDestinos);
+
+async function erroFuncao(error) {
+  try { const j = await error.context.json(); if (j && j.erro) return j.erro; } catch { /* sem corpo */ }
+  const m = String(error.message || error);
+  if (/Failed to send a request|404|not found/i.test(m)) return "A função de envio de email ainda não está instalada no Supabase (veja o README, passo “Ativar o envio de email”).";
+  return m;
+}
+$("#btnCarEmail").onclick = async () => {
+  const f = formCar, btn = $("#btnCarEmail"), erro = (m) => { $("#carErro").textContent = m; };
+  const d = destinosEmail();
+  if (!d.cliente) return erro("Indique o email do cliente para poder enviar o pedido.");
+  if (d.invalidos.length) return erro("Email inválido nas cópias: " + d.invalidos.join(", "));
+  if (!confirm(`Enviar o pedido de cartazes em PDF para:\n\n• ${d.cliente} (cliente)\n• ${[d.eu, ...d.copias].filter(Boolean).join("\n• ")} (cópia)`)) return;
+  btn.disabled = true; btn.textContent = "A enviar…";
+  try {
+    const p = await guardarCar(null, true); if (!p) return;
+    const linhas = linhasOrdenadas(), nCart = linhas.reduce((s, l) => s + l.cartazes, 0);
+    const nome = (p.contacto || "").trim();
+    const assunto = `Pedido de cartazes – ${p.cliente}`;
+    const mensagem = `${nome ? "Caro(a) " + nome + "," : "Exmos. Senhores,"}\n\nObrigado pela sua visita. Segue em anexo o pedido de cartazes que registámos ` +
+      `(${linhas.length} referência${linhas.length === 1 ? "" : "s"}, ${nCart} cartaz${nCart === 1 ? "" : "es"}). Estamos a preparar o envio.\n\nCom os melhores cumprimentos,\n${assinatura()}`;
+    const { data, error } = await db.functions.invoke("enviar-email-cartazes", {
+      body: { pedido_id: p.id, copias: d.copias, assunto, mensagem, pdf_nome: nomePdf(p), pdf_base64: pdfBase64(pdfPedido(p, linhas)) },
+    });
+    if (error || !data || !data.ok) { erro((error ? await erroFuncao(error) : (data && data.erro) || "Falha no envio.") + " Pode usar “⬇ PDF” e enviar manualmente."); return; }
+    try { localStorage.setItem(COPIAS_KEY, $("#carCopias").value.trim()); } catch { /* ignora */ }
+    toast("Pedido enviado por email"); $("#modalCar").close(); await carregar();
+  } finally { btn.disabled = false; btn.textContent = "✉ Enviar por email"; }
 };
 
 /* ---------- Cópia de segurança ---------- */

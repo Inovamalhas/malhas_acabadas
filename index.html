@@ -32,7 +32,6 @@
     <h1><img src="icon.svg" alt="" class="logo-topo">Malhas<span class="so-pc"> Acabadas</span></h1>
     <div class="topbar-actions">
       <button id="btnNova" class="btn primary">+ Nova<span class="so-pc"> encomenda</span></button>
-      <button id="btnNovoPed" class="btn hidden" title="Novo pedido de cartazes">📋<span class="so-pc"> Pedido de cartazes</span></button>
       <button id="btnScan" class="btn ghost" title="Ler QR de uma amostra">📷</button>
       <button id="btnBackup" class="btn ghost" title="Cópia de segurança">💾</button>
       <button id="btnSair" class="btn ghost" title="Terminar sessão">Sair</button>
@@ -42,6 +41,7 @@
   <nav class="menu">
     <button class="menu-btn ativo" data-vista="enc">Encomendas</button>
     <button class="menu-btn" data-vista="amo">Amostras <span id="nAmostras" class="menu-n"></span></button>
+    <button class="menu-btn" data-vista="car">Pedidos de cartazes <span id="nCartazes" class="menu-n"></span></button>
   </nav>
 
   <!-- VISTA: ENCOMENDAS (por defeito) -->
@@ -68,8 +68,6 @@
       <label class="chk"><input type="checkbox" id="soBaixo"> Só stock baixo / sem stock</label>
       <label class="chk"><input type="checkbox" id="verInativas"> Mostrar inativas</label>
       <button id="btnEtiquetas" class="btn small" title="Imprimir etiquetas com QR">🏷 Etiquetas</button>
-      <button id="btnPedidos" class="btn small" title="Ver pedidos de cartazes">📋 Pedidos de cartazes <span id="nCartazes" class="menu-n"></span></button>
-      <button id="btnClientes" class="btn small" title="Lista de clientes">👥 Clientes</button>
     </div>
     <div id="resumoAmo" class="resumo-amo"></div>
     <main id="listaAmo" class="lista"></main>
@@ -78,7 +76,6 @@
   <!-- VISTA: CARTAZES (visitas a clientes) -->
   <div id="vCar" class="hidden">
     <div class="toolbar">
-      <button id="btnVoltarAmo" class="btn small">← Amostras</button>
       <input id="pesqCar" type="search" placeholder="Pesquisar cliente, referência…">
       <select id="filtroCar" title="Estado">
         <option value="">Todos os estados</option>
@@ -227,62 +224,80 @@
 
 <!-- AMOSTRA (ficha + stock em metros) -->
 <dialog id="modalAmo">
-  <form id="formAmo" method="dialog">
-    <div class="modal-head">
-      <h2 id="amoTitulo">Amostra</h2>
-      <button type="button" class="btn ghost" id="btnFecharAmo">✕</button>
-    </div>
+  <div class="modal-head">
+    <h2 id="amoTitulo">Amostra</h2>
+    <button type="button" class="btn ghost" id="btnFecharAmo">✕</button>
+  </div>
+  <form id="formAmo" method="dialog"></form>
+
+  <!-- PAINEL 1 – IDENTIFICAÇÃO -->
+  <fieldset class="fs amo-id">
+    <legend>1 · Identificação da amostra</legend>
     <div class="grid">
-      <label>Referência * <input name="referencia" required></label>
-      <label>Artigo / descrição * <input name="descricao" required></label>
-      <label>Composição <input name="composicao" placeholder="ex.: 95% CO 5% EA"></label>
-      <label>Gramagem (g/m²) <input name="gramagem" type="number" step="0.1" min="0"></label>
-      <label>Largura (cm) <input name="largura_cm" type="number" step="0.1" min="0"></label>
-      <label>Ligamento / tipo de malha <input name="ligamento" placeholder="jersey, interlock, felpa…"></label>
-      <label>Acabamento <input name="acabamento"></label>
-      <label>Cores disponíveis <input name="cores"></label>
-      <label>Preço <input name="preco" type="number" step="0.01" min="0"></label>
+      <label>Referência * <input name="referencia" form="formAmo" required></label>
+      <label>Artigo / descrição * <input name="descricao" form="formAmo" required></label>
+      <label>Localização <input name="localizacao" form="formAmo" placeholder="onde está guardada"></label>
+      <label>Fornecedor / malharia <input name="fornecedor" form="formAmo"></label>
+    </div>
+    <label class="chk"><input type="checkbox" name="ativa" form="formAmo" checked> Amostra ativa</label>
+    <label>Notas <textarea name="notas" form="formAmo" rows="2"></textarea></label>
+  </fieldset>
+
+  <!-- PAINEL 2 – COMPOSIÇÃO E ACABAMENTO -->
+  <fieldset class="fs amo-comp">
+    <legend>2 · Composição e acabamento</legend>
+    <div class="grid">
+      <label>Composição <input name="composicao" form="formAmo" placeholder="ex.: 95% CO 5% EA"></label>
+      <label>Gramagem (g/m²) <input name="gramagem" form="formAmo" type="number" step="0.1" min="0"></label>
+      <label>Largura (cm) <input name="largura_cm" form="formAmo" type="number" step="0.1" min="0"></label>
+      <label>Ligamento / tipo de malha <input name="ligamento" form="formAmo" placeholder="jersey, interlock, felpa…"></label>
+      <label>Acabamento <input name="acabamento" form="formAmo"></label>
+      <label>Cores disponíveis <input name="cores" form="formAmo"></label>
+    </div>
+  </fieldset>
+
+  <!-- PAINEL 3 – PREÇO E STOCK -->
+  <fieldset class="fs amo-preco">
+    <legend>3 · Preço e stock</legend>
+    <div class="grid">
+      <label>Preço <input name="preco" form="formAmo" type="number" step="0.01" min="0"></label>
       <label>Preço por
-        <select name="preco_unidade"><option value="m">metro (€/m)</option><option value="kg">quilo (€/kg)</option></select>
+        <select name="preco_unidade" form="formAmo"><option value="m">metro (€/m)</option><option value="kg">quilo (€/kg)</option></select>
       </label>
-      <label>Stock mínimo (m) – alerta <input name="stock_minimo_m" type="number" step="0.1" min="0"></label>
-      <label>Localização <input name="localizacao" placeholder="onde está guardada"></label>
-      <label>Fornecedor / malharia <input name="fornecedor"></label>
+      <label>Stock mínimo (m) – alerta <input name="stock_minimo_m" form="formAmo" type="number" step="0.1" min="0"></label>
     </div>
-    <label class="chk"><input type="checkbox" name="ativa" checked> Amostra ativa</label>
-    <label>Notas <textarea name="notas" rows="2"></textarea></label>
-    <p id="amoErro" class="erro"></p>
-    <div class="modal-foot">
-      <button type="button" class="btn danger" id="btnApagarAmo">Apagar amostra</button>
-      <button type="button" class="btn" id="btnEtiquetaAmo">🏷 Etiquetas (folha A4)</button>
-      <button type="submit" class="btn primary" id="btnGuardarAmo">Guardar</button>
-    </div>
-  </form>
 
-  <!-- STOCK -->
-  <section id="stockBox" class="guias">
-    <div class="modal-head"><h3>Stock em metros</h3><div id="stockAtual" class="stock-grande"></div></div>
-    <div id="movLista"></div>
-    <form id="movForm" class="guia-form">
-      <select name="sinal">
-        <option value="1">＋ Entrada</option>
-        <option value="-1">－ Saída</option>
-      </select>
-      <input name="metros" type="number" step="0.01" min="0.01" placeholder="metros *" required>
-      <input name="data" type="date" required>
-      <input name="motivo" list="motivos" placeholder="Motivo">
-      <datalist id="motivos">
-        <option value="Stock inicial"><option value="Corte para cartaz"><option value="Amostra enviada a cliente">
-        <option value="Reposição de stock"><option value="Ajuste de inventário">
-      </datalist>
-      <button class="btn primary" type="submit">+ Registar movimento</button>
-    </form>
-  </section>
+    <section id="stockBox" class="stock-box">
+      <div class="modal-head"><h3>Stock em metros</h3><div id="stockAtual" class="stock-grande"></div></div>
+      <div id="movLista"></div>
+      <form id="movForm" class="guia-form">
+        <select name="sinal">
+          <option value="1">＋ Entrada</option>
+          <option value="-1">－ Saída</option>
+        </select>
+        <input name="metros" type="number" step="0.01" min="0.01" placeholder="metros *" required>
+        <input name="data" type="date" required>
+        <input name="motivo" list="motivos" placeholder="Motivo">
+        <datalist id="motivos">
+          <option value="Stock inicial"><option value="Corte para cartaz"><option value="Amostra enviada a cliente">
+          <option value="Reposição de stock"><option value="Ajuste de inventário">
+        </datalist>
+        <button class="btn primary" type="submit">+ Registar movimento</button>
+      </form>
+    </section>
+    <section id="usoBox" class="stock-box">
+      <h3>Usada em encomendas</h3>
+      <div id="usoLista"></div>
+    </section>
+  </fieldset>
 
-  <section id="usoBox" class="guias">
-    <h3>Usada em encomendas</h3>
-    <div id="usoLista"></div>
-  </section>
+  <p id="amoErro" class="erro"></p>
+  <div class="modal-foot wrap">
+    <button type="button" class="btn danger" id="btnApagarAmo">🗑 Eliminar amostra</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="btnEtiquetaAmo">🏷 Etiquetas (folha A4)</button>
+    <button type="submit" form="formAmo" class="btn primary" id="btnGuardarAmo">Guardar amostra</button>
+  </div>
 </dialog>
 
 <!-- ETIQUETAS COM QR -->
@@ -383,15 +398,21 @@
       <label class="larga">Observações <textarea name="notas" rows="2"></textarea></label>
     </div>
 
+    <fieldset class="fs email">
+      <legend>Envio por email (com o PDF do pedido em anexo)</legend>
+      <label>Cópia também para <small class="muted">(separe por vírgulas)</small>
+        <input id="carCopias" placeholder="geral@inovamalhas.pt" autocomplete="off"></label>
+      <p id="carDestinos" class="muted"></p>
+    </fieldset>
     <p id="carInfo" class="muted"></p>
     <p id="carErro" class="erro"></p>
     <div class="modal-foot wrap">
-      <button type="button" class="btn danger" id="btnApagarCar">Apagar</button>
+      <button type="button" class="btn danger" id="btnApagarCar">🗑 Eliminar pedido</button>
       <span class="spacer"></span>
       <button type="submit" class="btn" id="btnCarGuardar">Guardar rascunho</button>
       <button type="button" class="btn primary" id="btnCarConfirmar">✔ Confirmar pedido</button>
-      <button type="button" class="btn" id="btnCarPdf">📄 PDF</button>
-      <button type="button" class="btn" id="btnCarMailto">✉ Email</button>
+      <button type="button" class="btn" id="btnCarPdf">⬇ PDF</button>
+      <button type="button" class="btn primary" id="btnCarEmail">✉ Enviar por email</button>
     </div>
   </form>
 </dialog>

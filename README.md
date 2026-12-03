@@ -15,35 +15,39 @@ Funciona no browser do PC e do telemóvel e pode ser instalada no ecrã inicial 
 
 ---
 
-## Novidades da v6 – Etiquetas com QR, clientes e pedidos de cartazes
+## Novidades da v7 (sobre a v6)
 
-**Como atualizar:**
-1. No Supabase → **SQL Editor**: correr `migracao_v5.sql` (se ainda não correu) e depois `migracao_v6.sql`. Não apagam dados e podem ser repetidos.
-2. No GitHub, substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md` e acrescentar `migracao_v5.sql` e `migracao_v6.sql`. **Não substituir o seu `config.js`.**
-3. Abrir a app e recarregar a página (no telemóvel, fechar e reabrir a app).
+**Atualizar:** substituir `index.html`, `app.js`, `styles.css`, `sw.js` e `README.md` no GitHub (não mexer no `config.js`). **Não há SQL novo** se já correu `migracao_v5.sql` e `migracao_v6.sql` (se não correu, corra-os por esta ordem no SQL Editor). Para o envio por email é preciso instalar a função (ver abaixo).
 
-### Etiquetas (folha A4 com 24 iguais)
-- Ao criar uma amostra, a ficha fica aberta: botão **🏷 Etiquetas (folha A4)**. Também existe **🏷 Etiquetas** na lista de Amostras.
-- Cada etiqueta tem **referência, artigo, acabamento, largura, gramagem** e **QR code**. Por defeito imprime uma folha de 3 × 8 = 24 etiquetas iguais.
-- "Saltar etiquetas já usadas" permite aproveitar folhas já começadas; em "Ajustar folha" muda colunas, linhas e margem se o seu papel autocolante for diferente.
-- Na impressão: escala **100 %**, sem margens nem cabeçalhos/rodapés.
+- **Menu independente:** Encomendas | Amostras | **Pedidos de cartazes** (com "+ Novo pedido" e 👥 Clientes).
+- **Ficha da amostra em 3 painéis a cores:** 1 · Identificação (azul) · 2 · Composição e acabamento (violeta) · 3 · Preço e stock (laranja, com o stock em metros e as encomendas onde é usada). Todos os campos anteriores mantêm-se.
+- **Cores nas listas:** barra verde/amarela/vermelha nas amostras conforme o stock; chips de composição, medidas e acabamento; pedidos com barra cinza (rascunho), laranja (confirmado) e verde (enviado).
+- **Eliminar:** botão 🗑 em cada cartão (amostras e pedidos) e "Eliminar" dentro da ficha, sempre com confirmação. Eliminar uma amostra apaga o seu stock; as encomendas mantêm-se.
+- **Etiquetas A4 (24 iguais):** Referência, Artigo, Composição, Gramagem, Largura + QR (o QR só abre dentro da app, com a câmara 📷).
+- **Pedido de cartazes → email com PDF anexo:** o botão **✉ Enviar por email** gera o PDF do pedido (cliente, morada, contacto, linhas, totais, observações) e envia **ao email do cliente**, com cópia para **quem fez o pedido** (email do login) e para **geral@inovamalhas.pt** (campo "Cópia também para", editável; pode juntar mais, separados por vírgula). O corpo do email é curto; o pedido vai só no PDF.
+- **⬇ PDF:** descarrega o mesmo PDF para o enviar à mão (por exemplo, se o envio automático falhar).
 
-### QR que só abre dentro da app
-- O QR **não tem endereço web**: guarda apenas um código interno. Lido com outra app ou com a câmara do telemóvel não abre nada.
-- Para abrir a ficha do artigo: botão **📷** no topo da app → apontar à etiqueta (a câmara é usada dentro da app). É sempre preciso ter login para ver os dados.
-- Precisa de permissão da câmara no browser (a app já está em https). Se a câmara falhar, há um campo para escrever a referência.
+### Ativar o envio de email (uma única vez)
+O GitHub Pages não pode enviar emails em segurança, por isso o envio passa por uma função do Supabase + um serviço de email (Resend, com plano gratuito):
+1. Criar conta em https://resend.com e **verificar o domínio** `inovamalhas.pt` (Domains → Add Domain e acrescentar os registos DNS indicados). Sem domínio verificado o Resend só envia para o seu próprio email.
+2. Resend → **API Keys** → criar uma chave.
+3. Supabase → **Edge Functions → Deploy a new function → Via Editor**, nome exato **`enviar-email-cartazes`**, colar o conteúdo de `supabase/functions/enviar-email-cartazes/index.ts` → Deploy. (Se já tinha instalado a versão anterior, substitua o código e volte a fazer Deploy.)
+4. Em **Edge Functions → Secrets** acrescentar:
+   - `RESEND_API_KEY` = a chave do Resend
+   - `EMAIL_FROM` = remetente do domínio verificado, ex.: `Inova Malhas <cartazes@inovamalhas.pt>`
+   - `EMAIL_BCC` = (opcional) cópia oculta adicional
+5. Testar com um pedido para o seu próprio email. As respostas do cliente vão para o email de quem enviou (Reply-To).
+- Se aparecer **"Invalid JWT"**: na função, desligar *Verify JWT* (a própria função valida o login).
+- Erros do serviço (ex.: domínio não verificado) aparecem na janela do pedido; use então **⬇ PDF**.
+- O email por defeito da cópia pode ser mudado em `config.js` com `EMAIL_GERAL: "outro@inovamalhas.pt"` (opcional). A assinatura: `ASSINATURA: "O seu nome\nEmpresa"` (opcional).
 
-### Clientes
-- Em **Amostras → 👥 Clientes**: lista com nome, morada, pessoa de contacto, contacto (telefone), email, NIF e notas. Pode acrescentar, editar, desativar ou apagar.
+## Resumo da v6 – Etiquetas, clientes e pedidos de cartazes
 
-### Pedido de cartazes (em Amostras)
-- Botão **📋 Pedido de cartazes**, ao lado de "+ Nova amostra". **📋 Pedidos de cartazes** (na lista de Amostras) mostra os pedidos feitos.
-- **Cliente:** escolhe da lista, ou **"Novo cliente (provisório)"**. O provisório fica só guardado nesse pedido; só entra na lista de clientes se carregar em **✔ Confirmar e guardar na lista de clientes**.
-- **Linhas:** **📷 Ler QR e adicionar** (o leitor fica aberto e cada QR acrescenta uma linha) ou pesquisa manual. Em cada linha altera o **nº de cartazes** e, se o cliente quiser, os **metros de malha**.
-- **Guardar rascunho** ou **✔ Confirmar pedido** (fica "Confirmado"; depois pode passar a "Enviado" no campo Estado).
-- **📄 PDF:** abre a janela de impressão; escolha **"Guardar como PDF"** e partilhe o ficheiro por email (no telemóvel, pelo menu de partilha). O PDF tem cliente, morada, contacto, linhas, totais, observações e assinatura.
-- **✉ Email:** abre o seu programa de email com o texto já escrito e o destinatário preenchido (anexe o PDF). A assinatura pode ser definida em `config.js` com `ASSINATURA: "O seu nome\nEmpresa"` (opcional).
-- Envio automático de email diretamente pela app: não está incluído (exige serviço de email externo); fica para depois se fizer falta.
+- **Etiquetas:** na ficha da amostra, **🏷 Etiquetas (folha A4)**; 3 × 8 = 24 iguais, "saltar etiquetas já usadas" e ajuste de colunas/linhas/margem. Imprimir a 100 %, sem margens nem cabeçalhos.
+- **QR:** só tem um código interno (sem endereço web); só abre dentro da app (📷, com login).
+- **Clientes:** nome, morada, pessoa de contacto, contacto, email, NIF, notas. Num pedido pode escolher um cliente da lista ou **"Novo cliente (provisório)"**, que só entra na lista se carregar em **✔ Confirmar e guardar na lista de clientes**.
+- **Linhas do pedido:** 📷 Ler QR e adicionar (o leitor fica aberto) ou pesquisa manual; por linha, nº de cartazes e metros de malha (opcional).
+- Estados: Rascunho → Confirmado → Enviado.
 
 ## Novidades da v4 – Amostras e stock em metros
 - Dois menus no topo: **Encomendas** (por defeito) e **Amostras**.
