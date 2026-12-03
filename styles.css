@@ -183,3 +183,76 @@ button.chip.ativo{outline:2px solid #111827;outline-offset:1px}
 .amostra-sel{background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:.5rem .6rem;margin-bottom:.4rem;color:#0f766e;font-weight:600}
 dialog#modalAmo{width:min(760px,96vw)}
 @media(max-width:600px){.menu{top:46px}}
+
+/* ===== v5: etiquetas, leitor QR, cartazes ===== */
+.sel-lista{max-height:240px;overflow:auto;border:1px solid var(--borda);border-radius:10px;margin:.5rem 0;background:#fff}
+.sel-item{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .6rem;border-bottom:1px solid var(--borda);font-size:14px}
+.sel-item:last-child{border-bottom:0}
+.sel-item label{display:flex;align-items:center;gap:.45rem;flex:1;min-width:0;color:var(--txt);font-size:14px;flex-wrap:wrap}
+.sel-item label input{width:auto}
+.sel-item.marcada{background:#f0fdfa}
+.sel-item .copias{width:64px;padding:.3rem}
+.sel-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0}
+.sel-chips .chip{font-size:13px;padding:.15rem .3rem .15rem .6rem}
+.sel-chips .chip button{background:none;border:0;color:#fff;cursor:pointer;margin-left:.2rem;font-size:13px;padding:0 .2rem}
+.car-ferramentas{display:flex;gap:.5rem;align-items:center;margin:.5rem 0;flex-wrap:wrap}
+.car-ferramentas input[type=search]{flex:1;min-width:180px}
+.fs.cartazes{--c:#0f766e}.fs.email{--c:#2563eb}
+.modal-foot.wrap{flex-wrap:wrap}.spacer{flex:1}
+.card.car{cursor:pointer;border-left:6px solid #2563eb}
+.badge.car-rascunho{--c:#6b7280}.badge.car-a_preparar{--c:#ea580c}.badge.car-enviado{--c:#16a34a}
+dialog#modalEtiq,dialog#modalCar{width:min(820px,96vw)}
+dialog#modalScan{width:min(560px,96vw)}
+.scan-box{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-height:60vh;width:100%}
+.scan-box video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-mira{position:absolute;inset:18%;border:3px solid #22c55e;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
+.scan-ok{color:#166534;font-weight:600;min-height:1.2em;margin:.4rem 0}
+#etqPreview{padding:.6rem;background:#f3f4f6;border-radius:10px;overflow:auto}
+#etqPreview .etq{border:1px dashed #6b7280}
+
+/* etiqueta (ecrã e impressão) */
+.etq{box-sizing:border-box;padding:1.5mm 2mm;display:flex;align-items:center;gap:2mm;overflow:hidden;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}
+.etq.etq-vazia{visibility:hidden;padding:0}
+.etq-txt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.6mm}
+.etq-ref{font-weight:700;font-size:var(--f1);line-height:1.05;word-break:break-word}
+.etq-desc{font-size:var(--f2);line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.etq-qr{flex:none;width:var(--qr);height:var(--qr)}
+.etq-qr svg{width:100%;height:100%;display:block}
+#areaImpressao{display:none}
+@media print{
+  body>*:not(#areaImpressao){display:none!important}
+  html,body{background:#fff!important;margin:0}
+  #areaImpressao{display:block!important}
+  .pagina{break-after:page;page-break-after:always;overflow:hidden}
+  .pagina:last-child{break-after:auto;page-break-after:auto}
+  .pagina.rolo{display:block}
+  .pagina.a4{display:grid;box-sizing:border-box;align-content:start}
+}
+@media(max-width:600px){.sel-item .copias{width:54px}}
+
+/* ---------- v6: clientes, pedido de cartazes ---------- */
+.fs.cliente{--c:#7c3aed}
+.badge.prov{--c:#ea580c;margin-left:.4rem;font-size:12px}
+label.larga{grid-column:1/-1}
+dialog#modalClientes,dialog#modalCli{width:min(720px,96vw)}
+.tabela-wrap{overflow-x:auto}
+.tab-linhas{width:100%;border-collapse:collapse;font-size:14px}
+.tab-linhas th{text-align:left;font-size:12px;color:var(--muted);padding:.25rem .35rem;border-bottom:1px solid var(--borda)}
+.tab-linhas td{padding:.35rem;border-bottom:1px solid var(--borda);vertical-align:middle}
+.tab-linhas input{width:78px;padding:.3rem}
+.tab-linhas small{display:block;color:var(--muted)}
+.tab-linhas .vazio-linhas{color:var(--muted);text-align:center;padding:1rem}
+.etq-av{margin:.4rem 0}
+.etq-av summary{cursor:pointer;color:var(--muted);font-size:14px}
+.etq-linha{font-size:var(--f2);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel-item .cli-sub{display:block;color:var(--muted);font-size:12px}
+.doc-pedido{display:none;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:11pt}
+.doc-pedido h1{font-size:18pt;margin:0 0 2mm}
+.doc-pedido .dp-sub{color:#444;margin-bottom:6mm}
+.doc-pedido .dp-cli{border:1px solid #999;border-radius:2mm;padding:3mm 4mm;margin-bottom:6mm;line-height:1.5}
+.doc-pedido table{width:100%;border-collapse:collapse;margin-bottom:6mm}
+.doc-pedido th,.doc-pedido td{border:1px solid #999;padding:2mm 2.5mm;text-align:left;vertical-align:top}
+.doc-pedido th{background:#eee}
+.doc-pedido td.n{text-align:right;white-space:nowrap}
+.doc-pedido .dp-ass{margin-top:10mm}
+@media print{.doc-pedido{display:block!important}}

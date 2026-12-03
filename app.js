@@ -18,6 +18,7 @@ let atual = null;     // encomenda aberta
 let vista = "enc";    // "enc" (por defeito) ou "amo"
 let amostras = [];    // amostras com os seus movimentos de stock
 let amoAtual = null;  // amostra aberta (null = nova)
+let pedidos = [];     // pedidos de cartazes (visitas a clientes) com os seus itens
 let artAtual = null;  // artigo aberto (null = novo)
 
 const $ = (s) => document.querySelector(s);
@@ -62,9 +63,12 @@ async function carregar() {
   data.sort((a, b) => prox(a).localeCompare(prox(b)));
   encomendas = data;
   await carregarAmostras();
+  await carregarClientes();
+  await carregarPedidos();
   if (atual) atual = encomendas.find((e) => e.id === atual.id) || atual;
   desenhar();
   desenharAmostras();
+  desenharCartazes();
   refrescarModal();
   atualizarModalAmo();
 }
@@ -450,9 +454,13 @@ function mudarVista(v) {
   vista = v;
   $("#vEnc").classList.toggle("hidden", v !== "enc");
   $("#vAmo").classList.toggle("hidden", v !== "amo");
-  document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("ativo", b.dataset.vista === v));
+  $("#vCar").classList.toggle("hidden", v !== "car");
+  document.querySelectorAll("[data-vista]").forEach((b) => b.classList.toggle("ativo", b.dataset.vista === (v === "car" ? "amo" : v)));
   $("#btnNova").innerHTML = '+ Nova<span class="so-pc"> ' + (v === "enc" ? "encomenda" : "amostra") + "</span>";
+  $("#btnNova").classList.toggle("hidden", v === "car");
+  $("#btnNovoPed").classList.toggle("hidden", v === "enc");
   if (v === "amo") desenharAmostras();
+  if (v === "car") desenharCartazes();
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll("[data-vista]").forEach((b) => b.onclick = () => mudarVista(b.dataset.vista));
@@ -551,7 +559,7 @@ formAmo.addEventListener("submit", async (ev) => {
   const { data, error } = await q;
   $("#btnGuardarAmo").disabled = false;
   if (error) { $("#amoErro").textContent = error.code === "23505" ? "Já existe uma amostra com esta referência." : error.message; return; }
-  toast("Amostra guardada");
+  toast(novo ? "Amostra guardada – já pode imprimir as etiquetas (🏷 Etiquetas)" : "Amostra guardada");
   amoAtual = data;
   await carregar();
   amoAtual = amostras.find((x) => x.id === data.id) || data;
@@ -612,6 +620,540 @@ $("#movForm").addEventListener("submit", async (ev) => {
   await carregar(); carregarMovimentos();
 });
 
+/* ---------- QR: bibliotecas (carregadas só quando são precisas) ---------- */
+const LIBS = {
+  qrcode: ["https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "https://unpkg.com/qrcode-generator@1.4.4/qrcode.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"],
+  jsQR: ["https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"]
+};
+const libPromessas = {};
+function garantirLib(nome) {
+  if (typeof window[nome] === "function") return Promise.resolve();
+  if (libPromessas[nome]) return libPromessas[nome];
+  libPromessas[nome] = (async () => {
+    for (const url of LIBS[nome]) { // tenta cada servidor até um funcionar
+      try {
+        await new Promise((ok, falha) => {
+          const s = document.createElement("script");
+          s.src = url; s.onload = ok; s.onerror = falha; document.head.appendChild(s);
+        });
+        if (typeof window[nome] === "function") return;
+      } catch { /* tenta o seguinte */ }
+    }
+    delete libPromessas[nome];
+    throw new Error("Não foi possível carregar a biblioteca de QR (sem ligação à internet?)");
+  })();
+  return libPromessas[nome];
+}
+
+// O QR contém apenas um código opaco ("MA:" + id da amostra), nunca um endereço web.
+// Lido fora da app mostra só esse texto; os dados só abrem dentro da app, com login.
+const qrTexto = (am) => "MA:" + am.id;
+const idDeQR = (t) => {
+  const m = /^MA:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(String(t).trim());
+  return m ? m[1].toLowerCase() : null;
+};
+function qrSvg(texto) {
+  const qr = qrcode(0, "M");
+  qr.addData(texto); qr.make();
+  const n = qr.getModuleCount(); let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c},${r}h1v1h-1z`;
+  const m = 3, t = n + 2 * m; // margem de silêncio de 3 módulos
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m} ${-m} ${t} ${t}" shape-rendering="crispEdges"><rect x="${-m}" y="${-m}" width="${t}" height="${t}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+/* ---------- Etiquetas ---------- */
+const ETQ_KEY = "malhas_etiquetas";
+let etqSel = new Map(); // id da amostra -> nº de cópias
+const ETQ_CAMPOS = ["etqCols", "etqRows", "etqMargem", "etqSaltar"];
+
+// Folha A4 autocolante: por defeito 3 × 8 = 24 etiquetas iguais
+function cfgEtq() {
+  const n = (id, def, min, max) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Math.min(max, Math.max(min, isNaN(v) ? def : v)); };
+  const c = { cols: Math.round(n("#etqCols", 3, 1, 8)), rows: Math.round(n("#etqRows", 8, 1, 20)), margem: n("#etqMargem", 5, 0, 30) };
+  c.w = (210 - 2 * c.margem) / c.cols; c.h = (297 - 2 * c.margem) / c.rows;
+  c.saltar = Math.min(Math.round(n("#etqSaltar", 0, 0, 200)), c.cols * c.rows - 1);
+  c.porFolha = c.cols * c.rows;
+  return c;
+}
+function guardarCfgEtq() {
+  try {
+    const o = {}; ["etqCols", "etqRows", "etqMargem"].forEach((id) => o[id] = $("#" + id).value);
+    localStorage.setItem(ETQ_KEY, JSON.stringify(o));
+  } catch { /* sem armazenamento: ignora */ }
+}
+function lerCfgEtq() {
+  try {
+    const o = JSON.parse(localStorage.getItem(ETQ_KEY) || "null");
+    if (o) ["etqCols", "etqRows", "etqMargem"].forEach((id) => { if (o[id] != null) $("#" + id).value = o[id]; });
+  } catch { /* ignora */ }
+}
+
+// referência, artigo, acabamento, largura, gramagem + QR
+function celulaEtq(am, c) {
+  const qr = Math.max(10, Math.min(c.h - 4, c.w * 0.42));
+  const f1 = Math.min(16, Math.max(8, c.h * 0.26)), f2 = Math.min(9, Math.max(5.5, c.h * 0.19));
+  const l = (rot, v, un = "") => (v === null || v === undefined || v === "" ? "" : `<div class="etq-linha"><b>${rot}</b> ${esc(numPT(v, 2))}${un}</div>`);
+  return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt">
+    <div class="etq-txt"><div class="etq-ref">${esc(am.referencia)}</div>
+      <div class="etq-desc">${esc(am.descricao || "")}</div>
+      ${am.acabamento ? `<div class="etq-linha"><b>Acabamento:</b> ${esc(am.acabamento)}</div>` : ""}
+      ${l("Largura:", am.largura_cm, " cm")}${l("Gramagem:", am.gramagem, " g/m²")}</div>
+    <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;
+}
+function paginasEtq(c) {
+  const celulas = [];
+  for (const [id, n] of etqSel) {
+    const am = amostras.find((x) => x.id === id);
+    if (am) for (let i = 0; i < n; i++) celulas.push(celulaEtq(am, c));
+  }
+  const vazias = Array.from({ length: c.saltar }, () => `<div class="etq etq-vazia" style="width:${c.w}mm;height:${c.h}mm"></div>`);
+  const todas = [...vazias, ...celulas], paginas = [];
+  for (let i = 0; i < todas.length; i += c.porFolha) {
+    paginas.push(`<div class="pagina a4" style="padding:${c.margem}mm;grid-template-columns:repeat(${c.cols},${c.w}mm);grid-auto-rows:${c.h}mm">${todas.slice(i, i + c.porFolha).join("")}</div>`);
+  }
+  return paginas;
+}
+
+function desenharListaEtq() {
+  const q = $("#etqPesq").value.trim().toLowerCase(), por = cfgEtq().porFolha;
+  const lista = amostras.filter((a) => (a.ativa || etqSel.has(a.id)) &&
+    (!q || [a.referencia, a.descricao, a.acabamento].some((v) => (v || "").toLowerCase().includes(q)))).sort(porRef);
+  $("#etqLista").innerHTML = lista.length ? lista.map((a) => `<div class="sel-item ${etqSel.has(a.id) ? "marcada" : ""}">
+      <label><input type="checkbox" data-etq="${a.id}" ${etqSel.has(a.id) ? "checked" : ""}> <b>${esc(a.referencia)}</b> <span>${esc(a.descricao)}</span> <small class="muted">${esc(a.acabamento || "")}</small></label>
+      <input type="number" class="copias" min="1" max="99" value="${etqSel.get(a.id) || por}" data-copias="${a.id}" title="Etiquetas">
+    </div>`).join("") : `<p class="muted" style="padding:.5rem">Sem amostras.</p>`;
+}
+// pré-visualização, total e botão: não mexe na lista (para não tirar o foco ao campo que se está a editar)
+function atualizarEtq() {
+  const c = cfgEtq(), total = [...etqSel.values()].reduce((s, n) => s + n, 0);
+  const prim = [...etqSel.keys()].map((id) => amostras.find((x) => x.id === id)).find(Boolean);
+  try { $("#etqPreview").innerHTML = prim ? celulaEtq(prim, c) : `<p class="muted">Selecione uma amostra para ver a etiqueta.</p>`; }
+  catch (e) { $("#etqPreview").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  const folhas = Math.ceil((total + c.saltar) / c.porFolha);
+  $("#etqTotal").textContent = total ? `${total} etiqueta${total === 1 ? "" : "s"} · ${folhas} folha${folhas === 1 ? "" : "s"} A4` : "Nenhuma etiqueta selecionada";
+  $("#btnImprimirEtq").disabled = !total;
+}
+const desenharEtq = () => { desenharListaEtq(); atualizarEtq(); };
+
+async function abrirEtq(ids = []) {
+  lerCfgEtq();
+  etqSel = new Map(ids.map((id) => [id, cfgEtq().porFolha])); // por defeito: uma folha inteira da mesma amostra
+  $("#etqPesq").value = ""; $("#etqSaltar").value = 0;
+  if (!$("#modalEtiq").open) $("#modalEtiq").showModal();
+  try { await garantirLib("qrcode"); } catch (e) { $("#etqPreview").innerHTML = `<p class="erro">${esc(e.message)}</p>`; $("#btnImprimirEtq").disabled = true; return; }
+  desenharEtq();
+}
+$("#btnEtiquetas").onclick = () => abrirEtq([]);
+$("#btnEtiquetaAmo").onclick = () => { if (amoAtual) abrirEtq([amoAtual.id]); };
+$("#btnFecharEtq").onclick = () => $("#modalEtiq").close();
+$("#etqPesq").addEventListener("input", desenharEtq);
+ETQ_CAMPOS.forEach((id) => $("#" + id).addEventListener("change", () => { guardarCfgEtq(); atualizarEtq(); }));
+$("#etqLista").addEventListener("change", (ev) => {
+  const ck = ev.target.closest("[data-etq]"), cp = ev.target.closest("[data-copias]");
+  if (!ck && !cp) return;
+  if (ck) {
+    const n = Math.max(1, Math.min(99, parseInt(ck.closest(".sel-item").querySelector(".copias").value) || 1));
+    if (ck.checked) etqSel.set(ck.dataset.etq, n); else etqSel.delete(ck.dataset.etq);
+  } else { // alterar as etiquetas seleciona a amostra, se ainda não estiver
+    const v = Math.max(1, Math.min(99, parseInt(cp.value) || 1));
+    cp.value = v; etqSel.set(cp.dataset.copias, v);
+    cp.closest(".sel-item").querySelector("[data-etq]").checked = true;
+  }
+  const item = (ck || cp).closest(".sel-item");
+  item.classList.toggle("marcada", etqSel.has(item.querySelector("[data-etq]").dataset.etq));
+  atualizarEtq();
+});
+$("#etqNenhuma").onclick = () => { etqSel.clear(); desenharEtq(); };
+
+// imprime o que estiver em #areaImpressao com a folha dada (CSS de @page)
+function imprimirHtml(html, css) {
+  $("#estiloImpressao").textContent = css;
+  $("#areaImpressao").innerHTML = html;
+  window.print();
+}
+function imprimirEtq() {
+  const pags = paginasEtq(cfgEtq());
+  if (pags.length) imprimirHtml(pags.join(""), `@page{size:A4;margin:0}.pagina.a4{width:210mm;height:296mm}`);
+}
+$("#btnImprimirEtq").onclick = imprimirEtq;
+window.addEventListener("afterprint", () => { $("#areaImpressao").innerHTML = ""; $("#estiloImpressao").textContent = ""; });
+
+/* ---------- Leitor de QR (câmara, dentro da app) ---------- */
+let scanStream = null, scanRAF = 0, scanCb = null, scanContinuo = false, scanUltimo = { id: "", t: 0 }, scanAviso = 0;
+
+function pararCamera() {
+  cancelAnimationFrame(scanRAF); scanRAF = 0;
+  if (scanStream) { scanStream.getTracks().forEach((t) => t.stop()); scanStream = null; }
+  const v = $("#scanVideo"); v.pause?.(); v.srcObject = null;
+}
+$("#modalScan").addEventListener("close", pararCamera);
+$("#btnFecharScan").onclick = () => $("#modalScan").close();
+
+function resultadoScan(id) {
+  navigator.vibrate?.(60);
+  if (!scanContinuo) { $("#modalScan").close(); scanCb && scanCb(id); return; }
+  const agora = Date.now();
+  if (id === scanUltimo.id && agora - scanUltimo.t < 2500) return; // evita repetir a mesma etiqueta
+  scanUltimo = { id, t: agora };
+  scanCb && scanCb(id);
+}
+
+async function abrirScanner(cb, continuo = false) {
+  scanCb = cb; scanContinuo = continuo; scanUltimo = { id: "", t: 0 };
+  $("#scanErro").textContent = ""; $("#scanUltimo").textContent = ""; $("#scanRef").value = "";
+  if (!$("#modalScan").open) $("#modalScan").showModal();
+  try { await garantirLib("jsQR"); } catch (e) { $("#scanErro").textContent = e.message; return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("#scanErro").textContent = "A câmara só funciona numa ligação segura (https) e num browser compatível."; return;
+  }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+  } catch (e) {
+    $("#scanErro").textContent = e.name === "NotAllowedError"
+      ? "Acesso à câmara recusado. Permita a câmara nas definições do browser para este site."
+      : "Não foi possível abrir a câmara (" + e.name + "). Pode escrever a referência abaixo.";
+    return;
+  }
+  if (!$("#modalScan").open) { pararCamera(); return; } // fechou enquanto pedia permissão
+  const v = $("#scanVideo"); v.srcObject = scanStream; v.setAttribute("playsinline", ""); v.muted = true;
+  try { await v.play(); } catch { /* o browser arranca o vídeo sozinho */ }
+  const cv = document.createElement("canvas"), ctx = cv.getContext("2d", { willReadFrequently: true });
+  let ultimo = 0;
+  const ciclo = (t) => {
+    if (!scanStream) return;
+    if (t - ultimo > 110 && v.readyState >= 2 && v.videoWidth) {
+      ultimo = t;
+      const w = 640, h = Math.round(w * v.videoHeight / v.videoWidth);
+      cv.width = w; cv.height = h; ctx.drawImage(v, 0, 0, w, h);
+      const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+      if (r && r.data) {
+        const id = idDeQR(r.data);
+        if (id) { resultadoScan(id); if (!scanStream) return; }
+        else if (Date.now() - scanAviso > 2500) { scanAviso = Date.now(); $("#scanErro").textContent = "Este QR não pertence a esta app."; setTimeout(() => { $("#scanErro").textContent = ""; }, 2500); }
+      }
+    }
+    scanRAF = requestAnimationFrame(ciclo);
+  };
+  scanRAF = requestAnimationFrame(ciclo);
+}
+
+function abrirAmostraPorId(id) {
+  const am = amostras.find((x) => x.id === id);
+  if (!am) return toast("Amostra não encontrada (pode ter sido apagada).");
+  if (vista !== "amo") mudarVista("amo");
+  abrirAmo(am);
+}
+$("#btnScan").onclick = () => abrirScanner(abrirAmostraPorId);
+$("#scanForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const ref = $("#scanRef").value.trim().toLowerCase();
+  const am = amostras.find((x) => x.referencia.toLowerCase() === ref);
+  if (!am) { $("#scanErro").textContent = "Não existe nenhuma amostra com essa referência."; return; }
+  $("#scanErro").textContent = "";
+  resultadoScan(am.id);
+});
+
+/* ---------- Clientes ---------- */
+let clientes = [], cliAtual = null;
+async function carregarClientes() {
+  const { data, error } = await db.from("clientes").select("*").order("nome");
+  if (error) { clientes = []; toast("Clientes: " + error.message + " (já correu o migracao_v6.sql no Supabase?)"); return; }
+  clientes = data;
+}
+const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt");
+const cliSub = (c) => [c.pessoa_contacto, c.contacto, c.morada].filter(Boolean).join(" · ");
+
+function desenharClientes() {
+  const q = $("#pesqCli").value.trim().toLowerCase();
+  const lista = clientes.filter((c) => !q || [c.nome, c.morada, c.pessoa_contacto, c.contacto, c.email, c.nif]
+    .some((v) => (v || "").toLowerCase().includes(q))).sort(porNome);
+  $("#listaCli").innerHTML = lista.length ? lista.map((c) => `<div class="sel-item" data-cli="${c.id}" style="cursor:pointer">
+      <span><b>${esc(c.nome)}</b>${c.ativo ? "" : ' <small class="muted">(inativo)</small>'}<span class="cli-sub">${esc(cliSub(c))}</span></span></div>`).join("")
+    : `<p class="muted" style="padding:.6rem">${clientes.length ? "Nenhum cliente com esta pesquisa." : "Ainda não há clientes. Toque em “+ Novo cliente”."}</p>`;
+}
+function abrirClientes() { $("#pesqCli").value = ""; desenharClientes(); if (!$("#modalClientes").open) $("#modalClientes").showModal(); }
+["#btnClientes", "#btnClientes2"].forEach((s) => $(s).onclick = abrirClientes);
+$("#btnFecharClientes").onclick = () => $("#modalClientes").close();
+$("#pesqCli").addEventListener("input", desenharClientes);
+$("#listaCli").addEventListener("click", (ev) => {
+  const e = ev.target.closest("[data-cli]");
+  if (e) abrirCli(clientes.find((x) => x.id === e.dataset.cli));
+});
+$("#btnNovoCli").onclick = () => abrirCli(null);
+
+const formCli = $("#formCli");
+const CAMPOS_CLI = ["nome", "morada", "pessoa_contacto", "contacto", "email", "nif", "notas"];
+function abrirCli(c) {
+  cliAtual = c || null;
+  formCli.reset(); $("#cliErro").textContent = "";
+  $("#cliTitulo").textContent = c ? "Cliente – " + c.nome : "Novo cliente";
+  if (c) { CAMPOS_CLI.forEach((k) => formCli[k].value = c[k] ?? ""); formCli.ativo.checked = !!c.ativo; }
+  $("#btnApagarCli").classList.toggle("hidden", !c);
+  $("#modalCli").showModal();
+}
+$("#btnFecharCli").onclick = () => $("#modalCli").close();
+formCli.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const d = {}; CAMPOS_CLI.forEach((k) => { const v = formCli[k].value.trim(); d[k] = v === "" ? null : v; });
+  d.ativo = formCli.ativo.checked;
+  if (!d.nome) { $("#cliErro").textContent = "Indique o nome."; return; }
+  const q = cliAtual ? db.from("clientes").update(d).eq("id", cliAtual.id).select().single() : db.from("clientes").insert(d).select().single();
+  const { error } = await q;
+  if (error) { $("#cliErro").textContent = error.message; return; }
+  toast("Cliente guardado");
+  $("#modalCli").close();
+  await carregarClientes(); desenharClientes(); preencherSelectClientes();
+});
+$("#btnApagarCli").onclick = async () => {
+  if (!cliAtual || !confirm(`Apagar o cliente ${cliAtual.nome}?\n\nOs pedidos de cartazes já feitos mantêm os dados do cliente.`)) return;
+  const { error } = await db.from("clientes").delete().eq("id", cliAtual.id);
+  if (error) return toast("Erro: " + error.message);
+  $("#modalCli").close(); toast("Cliente apagado");
+  await carregarClientes(); desenharClientes(); preencherSelectClientes(); await carregarPedidos(); desenharCartazes();
+};
+
+/* ---------- Pedidos de cartazes ---------- */
+const ESTADOS_CAR = { rascunho: "Rascunho", a_preparar: "Confirmado", enviado: "Enviado" };
+const assinatura = () => (window.APP_CONFIG && window.APP_CONFIG.ASSINATURA) || "Departamento Comercial";
+const formCar = $("#formCar");
+let carAtual = null, carSel = new Map(), carCliId = null, avisouV5 = false;
+
+async function carregarPedidos() {
+  const { data, error } = await db.from("cartazes_pedidos").select("*, cartazes_itens(*)").order("criado_em", { ascending: false });
+  if (error) {
+    pedidos = [];
+    if (!avisouV5) { avisouV5 = true; toast("Cartazes: " + error.message + " (já correu o migracao_v6.sql?)"); }
+    return;
+  }
+  pedidos = data;
+}
+const totalCartazes = (p) => (p.cartazes_itens || []).reduce((s, i) => s + (Number(i.cartazes) || 1), 0);
+
+function desenharCartazes() {
+  $("#nCartazes").textContent = pedidos.length ? `(${pedidos.length})` : "";
+  const q = $("#pesqCar").value.trim().toLowerCase(), est = $("#filtroCar").value;
+  const lista = pedidos.filter((p) => {
+    if (est && p.estado !== est) return false;
+    if (!q) return true;
+    return [p.cliente, p.contacto, ...(p.cartazes_itens || []).flatMap((i) => [i.referencia, i.descricao])]
+      .some((v) => (v || "").toLowerCase().includes(q));
+  });
+  $("#listaCar").innerHTML = lista.length ? lista.map(cartaoCar).join("")
+    : `<div class="vazio">${pedidos.length ? "Nenhum pedido com estes filtros." : "Ainda não há pedidos de cartazes. Toque em “📋 Pedido de cartazes”."}</div>`;
+}
+function cartaoCar(p) {
+  const it = [...(p.cartazes_itens || [])].sort(porRef);
+  const criado = new Date(p.criado_em).toLocaleDateString("pt-PT");
+  return `<div class="card car" data-car="${p.id}">
+    <div class="linha1"><span class="ref">${esc(p.cliente)}${p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span></div>
+    ${p.contacto || p.telefone ? `<div class="sub">${esc([p.contacto, p.telefone].filter(Boolean).join(" · "))}</div>` : ""}
+    <div class="carac">${it.slice(0, 8).map((i) => `<span>${esc(i.referencia)}</span>`).join("")}${it.length > 8 ? `<span>+${it.length - 8}</span>` : ""}</div>
+    <div class="amo-info"><span>📅 ${criado}</span><span>${it.length} referência${it.length === 1 ? "" : "s"}</span><span>${totalCartazes(p)} cartaz${totalCartazes(p) === 1 ? "" : "es"}</span></div>
+  </div>`;
+}
+$("#pesqCar").addEventListener("input", desenharCartazes);
+$("#filtroCar").addEventListener("change", desenharCartazes);
+$("#listaCar").addEventListener("click", (ev) => {
+  const c = ev.target.closest("[data-car]");
+  if (c) abrirCar(pedidos.find((x) => x.id === c.dataset.car));
+});
+$("#btnPedidos").onclick = () => mudarVista("car");
+$("#btnVoltarAmo").onclick = () => mudarVista("amo");
+$("#btnNovoPed").onclick = () => abrirCar(null);
+
+/* -- cliente dentro do pedido: da lista, ou provisório até ser confirmado -- */
+const CAMPOS_CLI_CAR = ["cliente", "contacto", "telefone", "email", "morada"];
+function preencherSelectClientes() {
+  const sel = $("#carCliSel"), atual = sel.value;
+  sel.innerHTML = `<option value="">— Escolher cliente da lista —</option>` +
+    clientes.filter((c) => c.ativo || c.id === carCliId).sort(porNome).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join("") +
+    `<option value="__novo">➕ Novo cliente (provisório)</option>`;
+  sel.value = [...sel.options].some((o) => o.value === atual) ? atual : "";
+}
+function modoCliente(modo) { // "lista" (campos bloqueados) | "provisorio" (editáveis) | "" (nada escolhido)
+  const ed = modo === "provisorio";
+  CAMPOS_CLI_CAR.forEach((k) => { formCar[k].readOnly = !ed; });
+  $("#carProvBox").classList.toggle("hidden", !ed);
+  $("#carProv").classList.toggle("hidden", !ed);
+}
+$("#carCliSel").addEventListener("change", () => {
+  const v = $("#carCliSel").value;
+  if (v === "__novo") { carCliId = null; CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = ""); modoCliente("provisorio"); formCar.cliente.focus(); }
+  else if (v) {
+    const c = clientes.find((x) => x.id === v); if (!c) return;
+    carCliId = c.id;
+    formCar.cliente.value = c.nome; formCar.contacto.value = c.pessoa_contacto || ""; formCar.telefone.value = c.contacto || "";
+    formCar.email.value = c.email || ""; formCar.morada.value = c.morada || "";
+    modoCliente("lista");
+  } else { carCliId = null; CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = ""); modoCliente(""); }
+});
+$("#btnCarConfirmaCli").onclick = async () => { // o cliente provisório só entra na lista se confirmar
+  const f = formCar, nome = f.cliente.value.trim(), erro = (m) => { $("#carErro").textContent = m; };
+  if (!nome) return erro("Indique o nome do cliente.");
+  if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim())) return erro("O email do cliente não é válido.");
+  if (clientes.some((c) => c.nome.trim().toLowerCase() === nome.toLowerCase())) return erro("Já existe um cliente com este nome na lista – escolha-o na lista.");
+  $("#carErro").textContent = "";
+  const d = { nome, morada: f.morada.value.trim() || null, pessoa_contacto: f.contacto.value.trim() || null,
+    contacto: f.telefone.value.trim() || null, email: f.email.value.trim() || null };
+  const { data, error } = await db.from("clientes").insert(d).select().single();
+  if (error) return erro(error.message);
+  await carregarClientes();
+  carCliId = data.id; preencherSelectClientes(); $("#carCliSel").value = data.id; modoCliente("lista");
+  toast("Cliente guardado na lista");
+};
+
+/* -- linhas do pedido -- */
+const novaLinha = (am) => ({ amostra_id: am.id, referencia: am.referencia, descricao: am.descricao, composicao: am.composicao, cartazes: 1, metros: null });
+function desenharLinhas() {
+  $("#carErro").textContent = "";
+  const linhas = [...carSel.entries()].sort((a, b) => porRef(a[1], b[1]));
+  $("#carN").textContent = carSel.size;
+  $("#carLinhas").innerHTML = linhas.length ? linhas.map(([k, l]) => `<tr>
+      <td><b>${esc(l.referencia)}</b><small>${esc(l.descricao || "")}</small></td>
+      <td><input type="number" min="1" max="999" step="1" value="${l.cartazes}" data-lin="${k}" data-campo="cartazes" aria-label="Cartazes ${esc(l.referencia)}"></td>
+      <td><input type="number" min="0" step="any" value="${l.metros ?? ""}" placeholder="—" data-lin="${k}" data-campo="metros" aria-label="Metros ${esc(l.referencia)}"></td>
+      <td><button type="button" class="btn ghost small" data-rem="${k}" title="Remover">✕</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="vazio-linhas">Ainda sem linhas. Leia o QR de uma amostra ou pesquise acima.</td></tr>`;
+}
+function lerLinha(inp) {
+  const l = carSel.get(inp.dataset.lin); if (!l) return;
+  if (inp.dataset.campo === "cartazes") l.cartazes = Math.max(1, Math.min(999, parseInt(inp.value) || 1));
+  else { const v = parseFloat(String(inp.value).replace(",", ".")); l.metros = isNaN(v) || v <= 0 ? null : v; }
+}
+$("#carLinhas").addEventListener("input", (ev) => { if (ev.target.dataset.lin) lerLinha(ev.target); });
+$("#carLinhas").addEventListener("change", (ev) => {
+  const i = ev.target; if (!i.dataset.lin) return;
+  lerLinha(i); const l = carSel.get(i.dataset.lin);
+  if (l) i.value = i.dataset.campo === "cartazes" ? l.cartazes : (l.metros ?? "");
+});
+$("#carLinhas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-rem]"); if (b) { carSel.delete(b.dataset.rem); desenharLinhas(); }
+});
+function adicionarAmostra(am) {
+  if (carSel.has(am.id)) return false;
+  carSel.set(am.id, novaLinha(am)); desenharLinhas(); return true;
+}
+function desenharPesquisa() {
+  const q = $("#carPesq").value.trim().toLowerCase(), box = $("#carLista");
+  box.classList.toggle("hidden", !q);
+  if (!q) return;
+  const lista = amostras.filter((a) => a.ativa && [a.referencia, a.descricao, a.acabamento].some((v) => (v || "").toLowerCase().includes(q))).sort(porRef).slice(0, 30);
+  box.innerHTML = lista.length ? lista.map((a) => `<div class="sel-item ${carSel.has(a.id) ? "marcada" : ""}" data-add="${a.id}" style="cursor:pointer">
+      <span><b>${esc(a.referencia)}</b> ${esc(a.descricao)} <small class="muted">${esc(a.acabamento || "")}</small></span><span>${carSel.has(a.id) ? "✓ já adicionada" : "+ adicionar"}</span></div>`).join("")
+    : `<p class="muted" style="padding:.5rem">Nenhuma amostra com esta pesquisa.</p>`;
+}
+$("#carPesq").addEventListener("input", desenharPesquisa);
+$("#carLista").addEventListener("click", (ev) => {
+  const e = ev.target.closest("[data-add]"); if (!e) return;
+  const am = amostras.find((x) => x.id === e.dataset.add);
+  if (am && adicionarAmostra(am)) { $("#carPesq").value = ""; desenharPesquisa(); }
+});
+$("#btnCarScan").onclick = () => abrirScanner((id) => { // leitura contínua: cada QR acrescenta uma linha
+  const am = amostras.find((x) => x.id === id);
+  if (!am || !am.ativa) { $("#scanErro").textContent = "Amostra não encontrada ou inativa."; return; }
+  if (!adicionarAmostra(am)) { $("#scanUltimo").textContent = `${am.referencia} já está no pedido.`; return; }
+  $("#scanUltimo").textContent = `✓ ${am.referencia} – ${am.descricao} adicionada (${carSel.size} no pedido)`;
+}, true);
+
+/* -- abrir / guardar -- */
+function abrirCar(p) {
+  carAtual = p || null;
+  formCar.reset(); $("#carErro").textContent = "";
+  carSel = new Map();
+  (p ? p.cartazes_itens || [] : []).forEach((i) => carSel.set(i.amostra_id || "x" + i.id,
+    { amostra_id: i.amostra_id, referencia: i.referencia, descricao: i.descricao, composicao: i.composicao, cartazes: i.cartazes || 1, metros: i.metros ?? null }));
+  carCliId = p ? p.cliente_id : null;
+  preencherSelectClientes();
+  if (p) {
+    CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = p[k] ?? "");
+    formCar.estado.value = p.estado; formCar.notas.value = p.notas ?? "";
+    if (p.cliente_id && clientes.some((c) => c.id === p.cliente_id)) { $("#carCliSel").value = p.cliente_id; modoCliente("lista"); }
+    else { $("#carCliSel").value = "__novo"; carCliId = null; modoCliente("provisorio"); }
+  } else { $("#carCliSel").value = ""; modoCliente(""); }
+  $("#carPesq").value = ""; desenharPesquisa();
+  $("#carTitulo").textContent = p ? "Pedido de cartazes – " + p.cliente : "Novo pedido de cartazes";
+  $("#btnApagarCar").classList.toggle("hidden", !p);
+  $("#carInfo").textContent = "";
+  desenharLinhas();
+  if (!$("#modalCar").open) $("#modalCar").showModal();
+}
+$("#btnFecharCar").onclick = () => $("#modalCar").close();
+
+async function guardarCar(estado, exigeLinhas) {
+  const f = formCar, erro = (m) => { $("#carErro").textContent = m; return null; };
+  const nome = f.cliente.value.trim(), email = f.email.value.trim();
+  if (!nome) return erro("Escolha um cliente da lista ou registe um novo.");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return erro("O email do cliente não é válido.");
+  if (exigeLinhas && !carSel.size) return erro("Adicione pelo menos uma amostra ao pedido.");
+  $("#carErro").textContent = "";
+  const dados = { cliente_id: carCliId, provisorio: !carCliId, cliente: nome, contacto: f.contacto.value.trim() || null,
+    telefone: f.telefone.value.trim() || null, email: email || null, morada: f.morada.value.trim() || null,
+    notas: f.notas.value.trim() || null, estado: estado || f.estado.value };
+  const q = carAtual ? db.from("cartazes_pedidos").update(dados).eq("id", carAtual.id).select().single()
+                     : db.from("cartazes_pedidos").insert(dados).select().single();
+  const { data, error } = await q;
+  if (error) return erro(error.message);
+  if (carAtual) { // substitui as linhas
+    const e1 = (await db.from("cartazes_itens").delete().eq("pedido_id", data.id)).error;
+    if (e1) return erro(e1.message);
+  }
+  if (carSel.size) {
+    const itens = [...carSel.values()].map((s) => ({ pedido_id: data.id, amostra_id: s.amostra_id || null, referencia: s.referencia,
+      descricao: s.descricao || null, composicao: s.composicao || null, cartazes: s.cartazes || 1, metros: s.metros }));
+    const e2 = (await db.from("cartazes_itens").insert(itens)).error;
+    if (e2) return erro(e2.message);
+  }
+  carAtual = data;
+  await carregar();
+  carAtual = pedidos.find((x) => x.id === data.id) || data;
+  formCar.estado.value = carAtual.estado;
+  return carAtual;
+}
+formCar.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (await guardarCar(null, false)) { toast("Rascunho guardado"); $("#modalCar").close(); }
+});
+$("#btnCarConfirmar").onclick = async () => {
+  if (await guardarCar("a_preparar", true)) { toast("Pedido confirmado"); $("#modalCar").close(); }
+};
+$("#btnApagarCar").onclick = async () => {
+  if (!carAtual || !confirm(`Apagar o pedido de cartazes de ${carAtual.cliente}?`)) return;
+  const { error } = await db.from("cartazes_pedidos").delete().eq("id", carAtual.id);
+  if (error) return toast("Erro: " + error.message);
+  carAtual = null; $("#modalCar").close(); toast("Pedido apagado"); carregar();
+};
+
+/* -- PDF (a janela de impressão do telemóvel/PC permite "Guardar como PDF") e email -- */
+const linhasOrdenadas = () => [...carSel.values()].sort(porRef);
+function documentoPedido(p) {
+  const it = linhasOrdenadas(), cli = [p.morada, [p.contacto, p.telefone].filter(Boolean).join(" · "), p.email].filter(Boolean);
+  const nCart = it.reduce((s, l) => s + l.cartazes, 0), nMet = it.reduce((s, l) => s + (l.metros || 0), 0);
+  return `<div class="doc-pedido"><h1>Pedido de cartazes</h1>
+    <div class="dp-sub">Data: ${new Date(p.criado_em || Date.now()).toLocaleDateString("pt-PT")}</div>
+    <div class="dp-cli"><b>${esc(p.cliente)}</b>${cli.map((x) => "<br>" + esc(x)).join("")}</div>
+    <table><thead><tr><th>Referência</th><th>Artigo</th><th>Cartazes</th><th>Metros de malha</th></tr></thead><tbody>
+    ${it.map((l) => `<tr><td><b>${esc(l.referencia)}</b></td><td>${esc(l.descricao || "")}</td><td class="n">${l.cartazes}</td><td class="n">${l.metros ? esc(numPT(l.metros, 2)) + " m" : "—"}</td></tr>`).join("")}
+    </tbody><tfoot><tr><th colspan="2">Total</th><th class="n">${nCart}</th><th class="n">${nMet ? esc(numPT(nMet, 2)) + " m" : "—"}</th></tr></tfoot></table>
+    ${p.notas ? `<p><b>Observações:</b> ${esc(p.notas)}</p>` : ""}
+    <div class="dp-ass">${esc(assinatura()).replace(/\n/g, "<br>")}</div></div>`;
+}
+$("#btnCarPdf").onclick = async () => {
+  const p = await guardarCar(null, true); if (!p) return;
+  $("#carInfo").textContent = "Na janela de impressão escolha “Guardar como PDF” e depois partilhe o ficheiro por email.";
+  imprimirHtml(documentoPedido(p), `@page{size:A4;margin:15mm}`);
+};
+$("#btnCarMailto").onclick = async () => {
+  const p = await guardarCar(null, true); if (!p) return;
+  const nome = (p.contacto || "").trim();
+  const linhas = linhasOrdenadas().map((l) => `• ${l.referencia}${l.descricao ? " – " + l.descricao : ""}: ${l.cartazes} cartaz${l.cartazes === 1 ? "" : "es"}` +
+    (l.metros ? ` + ${numPT(l.metros, 2)} m de malha` : "")).join("\r\n");
+  const corpo = `${nome ? "Caro(a) " + nome + "," : "Exmos. Senhores,"}\r\n\r\nObrigado pela sua visita. Estamos a preparar o envio dos cartazes pedidos:\r\n\r\n${linhas}\r\n\r\n` +
+    `Com os melhores cumprimentos,\r\n${assinatura()}`;
+  window.location.href = `mailto:${encodeURIComponent(p.email || "")}?subject=${encodeURIComponent("Pedido de cartazes")}&body=${encodeURIComponent(corpo)}`;
+};
+
 /* ---------- Cópia de segurança ---------- */
 $("#btnBackup").onclick = () => $("#modalBackup").showModal();
 $("#btnFecharBackup").onclick = () => $("#modalBackup").close();
@@ -626,7 +1168,7 @@ const carimbo = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, ""
 
 async function lerTudo() {
   const out = {};
-  for (const t of ["amostras", "amostra_movimentos", "encomendas", "artigos", "guias"]) {
+  for (const t of ["clientes", "amostras", "amostra_movimentos", "cartazes_pedidos", "cartazes_itens", "encomendas", "artigos", "guias"]) {
     let todos = [], de = 0;
     for (;;) { // o Supabase devolve no máximo 1000 linhas por pedido
       const { data, error } = await db.from(t).select("*").order("id").range(de, de + 999);
@@ -644,7 +1186,7 @@ $("#btnExportJson").onclick = async () => {
   try {
     const d = await lerTudo();
     descarregar(`malhas_copia_${carimbo()}.json`,
-      JSON.stringify({ app: "malhas-acabadas", versao: 3, criado_em: new Date().toISOString(), ...d }, null, 1), "application/json");
+      JSON.stringify({ app: "malhas-acabadas", versao: 6, criado_em: new Date().toISOString(), ...d }, null, 1), "application/json");
     toast(`Cópia guardada: ${d.encomendas.length} encomendas, ${d.artigos.length} artigos, ${d.guias.length} guias, ${d.amostras.length} amostras`);
   } catch (e) { toast("Erro: " + e.message); }
 };
@@ -681,6 +1223,9 @@ $("#ficheiroRestaurar").addEventListener("change", async (ev) => {
   if (!Array.isArray(d.encomendas) || !Array.isArray(d.artigos) || !Array.isArray(d.guias)) return toast("Este ficheiro não é uma cópia desta app.");
   d.amostras = Array.isArray(d.amostras) ? d.amostras : [];                       // cópias antigas não têm amostras
   d.amostra_movimentos = Array.isArray(d.amostra_movimentos) ? d.amostra_movimentos : [];
+  d.clientes = Array.isArray(d.clientes) ? d.clientes : [];
+  d.cartazes_pedidos = Array.isArray(d.cartazes_pedidos) ? d.cartazes_pedidos : [];
+  d.cartazes_itens = Array.isArray(d.cartazes_itens) ? d.cartazes_itens : [];
   const subst = $("#restSubstituir").checked;
   const resumo = `${d.encomendas.length} encomendas, ${d.artigos.length} artigos, ${d.guias.length} guias e ${d.amostras.length} amostras`;
   if (!confirm(`Repor ${resumo}?` + (subst ? "\n\nATENÇÃO: tudo o que existe agora será apagado primeiro." : "\n\nRegistos com o mesmo ID serão substituídos pelos da cópia."))) return;
@@ -691,9 +1236,14 @@ $("#ficheiroRestaurar").addEventListener("change", async (ev) => {
       if (error) throw new Error("apagar: " + error.message);
       const e2 = (await db.from("amostras").delete().neq("id", "00000000-0000-0000-0000-000000000000")).error; // cascade: movimentos
       if (e2) throw new Error("apagar amostras: " + e2.message);
+      const e4 = (await db.from("clientes").delete().neq("id", "00000000-0000-0000-0000-000000000000")).error;
+      if (e4) throw new Error("apagar clientes: " + e4.message);
+      const e3 = (await db.from("cartazes_pedidos").delete().neq("id", "00000000-0000-0000-0000-000000000000")).error; // cascade: itens
+      if (e3) throw new Error("apagar cartazes: " + e3.message);
     }
     // a ordem importa: as amostras têm de existir antes dos artigos que as referem
-    for (const [t, rows] of [["amostras", d.amostras], ["amostra_movimentos", d.amostra_movimentos],
+    for (const [t, rows] of [["clientes", d.clientes], ["amostras", d.amostras], ["amostra_movimentos", d.amostra_movimentos],
+        ["cartazes_pedidos", d.cartazes_pedidos], ["cartazes_itens", d.cartazes_itens],
         ["encomendas", d.encomendas], ["artigos", d.artigos], ["guias", d.guias]]) {
       for (let i = 0; i < rows.length; i += 200) {
         const { error } = await db.from(t).upsert(rows.slice(i, i + 200).map(limpa), { onConflict: "id" });

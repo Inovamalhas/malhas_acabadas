@@ -174,3 +174,91 @@ create policy "amostra_mov_autenticados" on public.amostra_movimentos
   for all to authenticated using (true) with check (true);
 
 notify pgrst, 'reload schema';
+
+-- ===== v5: cartazes =====
+create table if not exists public.cartazes_pedidos (
+  id                uuid primary key default gen_random_uuid(),
+  cliente           text not null,
+  email             text not null,                 -- email do cliente
+  contacto          text,                          -- nome da pessoa de contacto
+  assunto           text,
+  mensagem          text,                          -- texto do email (editável antes de enviar)
+  notas             text,
+  estado            text not null default 'rascunho'
+                      check (estado in ('rascunho','a_preparar','enviado')),
+  email_enviado_em  timestamptz,
+  email_erro        text,
+  criado_por        uuid default auth.uid() references auth.users(id),
+  criado_em         timestamptz not null default now(),
+  atualizado_em     timestamptz not null default now()
+);
+
+-- amostras escolhidas (guarda também referência/descrição, para o histórico sobreviver se a amostra for apagada)
+create table if not exists public.cartazes_itens (
+  id          uuid primary key default gen_random_uuid(),
+  pedido_id   uuid not null references public.cartazes_pedidos(id) on delete cascade,
+  amostra_id  uuid references public.amostras(id) on delete set null,
+  referencia  text not null,
+  descricao   text,
+  composicao  text,
+  criado_em   timestamptz not null default now()
+);
+create index if not exists cartazes_itens_pedido_idx on public.cartazes_itens(pedido_id);
+
+drop trigger if exists trg_cartazes_atualizado on public.cartazes_pedidos;
+create trigger trg_cartazes_atualizado
+  before update on public.cartazes_pedidos
+  for each row execute function public.set_atualizado_em();
+
+-- Segurança: só utilizadores com login
+alter table public.cartazes_pedidos enable row level security;
+alter table public.cartazes_itens   enable row level security;
+drop policy if exists "cartazes_pedidos_autenticados" on public.cartazes_pedidos;
+create policy "cartazes_pedidos_autenticados" on public.cartazes_pedidos
+  for all to authenticated using (true) with check (true);
+drop policy if exists "cartazes_itens_autenticados" on public.cartazes_itens;
+create policy "cartazes_itens_autenticados" on public.cartazes_itens
+  for all to authenticated using (true) with check (true);
+
+notify pgrst, 'reload schema';
+
+-- ===== v6: clientes + pedidos de cartazes =====
+
+-- Lista de clientes (só entram aqui quando o utilizador confirma)
+create table if not exists public.clientes (
+  id                uuid primary key default gen_random_uuid(),
+  nome              text not null,
+  morada            text,
+  pessoa_contacto   text,
+  contacto          text,            -- telefone / telemóvel
+  email             text,
+  nif               text,
+  notas             text,
+  ativo             boolean not null default true,
+  criado_por        uuid default auth.uid() references auth.users(id),
+  criado_em         timestamptz not null default now(),
+  atualizado_em     timestamptz not null default now()
+);
+
+drop trigger if exists trg_clientes_atualizado on public.clientes;
+create trigger trg_clientes_atualizado
+  before update on public.clientes
+  for each row execute function public.set_atualizado_em();
+
+alter table public.clientes enable row level security;
+drop policy if exists "clientes_autenticados" on public.clientes;
+create policy "clientes_autenticados" on public.clientes
+  for all to authenticated using (true) with check (true);
+
+-- Pedido de cartazes: ligação ao cliente (ou cliente provisório, só guardado no pedido)
+alter table public.cartazes_pedidos add column if not exists cliente_id  uuid references public.clientes(id) on delete set null;
+alter table public.cartazes_pedidos add column if not exists provisorio  boolean not null default false;
+alter table public.cartazes_pedidos add column if not exists morada      text;
+alter table public.cartazes_pedidos add column if not exists telefone    text;
+alter table public.cartazes_pedidos alter column email drop not null;
+
+-- Linhas do pedido: nº de cartazes e (opcional) metros de malha
+alter table public.cartazes_itens add column if not exists cartazes integer not null default 1;
+alter table public.cartazes_itens add column if not exists metros   numeric;
+
+notify pgrst, 'reload schema';

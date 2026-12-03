@@ -9,6 +9,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
+  <style id="estiloImpressao"></style>
 </head>
 <body>
 
@@ -28,9 +29,11 @@
 <!-- APP -->
 <section id="app" class="hidden">
   <header class="topbar">
-    <h1><img src="icon.svg" alt="" class="logo-topo">Malhas Acabadas</h1>
+    <h1><img src="icon.svg" alt="" class="logo-topo">Malhas<span class="so-pc"> Acabadas</span></h1>
     <div class="topbar-actions">
       <button id="btnNova" class="btn primary">+ Nova<span class="so-pc"> encomenda</span></button>
+      <button id="btnNovoPed" class="btn hidden" title="Novo pedido de cartazes">📋<span class="so-pc"> Pedido de cartazes</span></button>
+      <button id="btnScan" class="btn ghost" title="Ler QR de uma amostra">📷</button>
       <button id="btnBackup" class="btn ghost" title="Cópia de segurança">💾</button>
       <button id="btnSair" class="btn ghost" title="Terminar sessão">Sair</button>
     </div>
@@ -64,9 +67,28 @@
       <input id="pesqAmo" type="search" placeholder="Pesquisar referência, artigo, composição, fornecedor…">
       <label class="chk"><input type="checkbox" id="soBaixo"> Só stock baixo / sem stock</label>
       <label class="chk"><input type="checkbox" id="verInativas"> Mostrar inativas</label>
+      <button id="btnEtiquetas" class="btn small" title="Imprimir etiquetas com QR">🏷 Etiquetas</button>
+      <button id="btnPedidos" class="btn small" title="Ver pedidos de cartazes">📋 Pedidos de cartazes <span id="nCartazes" class="menu-n"></span></button>
+      <button id="btnClientes" class="btn small" title="Lista de clientes">👥 Clientes</button>
     </div>
     <div id="resumoAmo" class="resumo-amo"></div>
     <main id="listaAmo" class="lista"></main>
+  </div>
+
+  <!-- VISTA: CARTAZES (visitas a clientes) -->
+  <div id="vCar" class="hidden">
+    <div class="toolbar">
+      <button id="btnVoltarAmo" class="btn small">← Amostras</button>
+      <input id="pesqCar" type="search" placeholder="Pesquisar cliente, referência…">
+      <select id="filtroCar" title="Estado">
+        <option value="">Todos os estados</option>
+        <option value="rascunho">Rascunho</option>
+        <option value="a_preparar">Confirmado</option>
+        <option value="enviado">Enviado</option>
+      </select>
+      <button id="btnClientes2" class="btn small" title="Lista de clientes">👥 Clientes</button>
+    </div>
+    <main id="listaCar" class="lista"></main>
   </div>
 </section>
 
@@ -232,6 +254,7 @@
     <p id="amoErro" class="erro"></p>
     <div class="modal-foot">
       <button type="button" class="btn danger" id="btnApagarAmo">Apagar amostra</button>
+      <button type="button" class="btn" id="btnEtiquetaAmo">🏷 Etiquetas (folha A4)</button>
       <button type="submit" class="btn primary" id="btnGuardarAmo">Guardar</button>
     </div>
   </form>
@@ -262,6 +285,154 @@
   </section>
 </dialog>
 
+<!-- ETIQUETAS COM QR -->
+<dialog id="modalEtiq">
+  <div class="modal-head">
+    <h2>Etiquetas com QR – folha A4</h2>
+    <button type="button" class="btn ghost" id="btnFecharEtq">✕</button>
+  </div>
+  <p class="muted">Folha autocolante A4 com 24 etiquetas (3 × 8) iguais: referência, artigo, acabamento, largura, gramagem e QR. O QR só é lido pela câmara desta app (📷).</p>
+  <div class="grid">
+    <label>Saltar etiquetas já usadas <input id="etqSaltar" type="number" min="0" value="0"></label>
+  </div>
+  <details class="etq-av"><summary>Ajustar folha</summary>
+    <div class="grid">
+      <label>Colunas <input id="etqCols" type="number" min="1" max="8" value="3"></label>
+      <label>Linhas <input id="etqRows" type="number" min="1" max="20" value="8"></label>
+      <label>Margem da folha (mm) <input id="etqMargem" type="number" step="0.5" min="0" value="5"></label>
+    </div>
+  </details>
+  <div class="car-ferramentas">
+    <input id="etqPesq" type="search" placeholder="Pesquisar referência, artigo…">
+    <button type="button" class="btn small" id="etqNenhuma">Limpar seleção</button>
+  </div>
+  <div id="etqLista" class="sel-lista"></div>
+  <h3>Pré-visualização <span class="muted">(tamanho real)</span></h3>
+  <div id="etqPreview"></div>
+  <div class="modal-foot">
+    <span id="etqTotal" class="muted"></span>
+    <button type="button" class="btn primary" id="btnImprimirEtq">🖨 Imprimir</button>
+  </div>
+</dialog>
+
+<!-- LEITOR DE QR (câmara) -->
+<dialog id="modalScan">
+  <div class="modal-head">
+    <h2>Ler QR da amostra</h2>
+    <button type="button" class="btn ghost" id="btnFecharScan">✕</button>
+  </div>
+  <div class="scan-box"><video id="scanVideo" playsinline muted></video><div class="scan-mira"></div></div>
+  <p id="scanErro" class="erro"></p>
+  <p id="scanUltimo" class="scan-ok"></p>
+  <p class="muted">Aponte a câmara à etiqueta. Só lê etiquetas desta app. Sem câmara? Escreva a referência:</p>
+  <form id="scanForm" class="guia-form">
+    <input id="scanRef" placeholder="Referência (ex.: AM-010)">
+    <button class="btn" type="submit">Abrir</button>
+  </form>
+</dialog>
+
+<!-- CARTAZES: visita a cliente + email -->
+<dialog id="modalCar">
+  <form id="formCar" method="dialog">
+    <div class="modal-head">
+      <h2 id="carTitulo">Pedido de cartazes</h2>
+      <button type="button" class="btn ghost" id="btnFecharCar">✕</button>
+    </div>
+
+    <fieldset class="fs cliente">
+      <legend>Cliente <span id="carProv" class="badge prov hidden">Provisório</span></legend>
+      <label>Escolher da lista
+        <select id="carCliSel"></select>
+      </label>
+      <div class="grid">
+        <label>Nome * <input name="cliente" autocomplete="off"></label>
+        <label>Pessoa de contacto <input name="contacto"></label>
+        <label>Contacto (telefone) <input name="telefone"></label>
+        <label>Email <input name="email" type="email"></label>
+        <label class="larga">Morada <input name="morada"></label>
+      </div>
+      <div id="carProvBox" class="hidden">
+        <p class="muted">Cliente novo: fica só neste pedido (provisório) até o confirmar.</p>
+        <button type="button" class="btn small primary" id="btnCarConfirmaCli">✔ Confirmar e guardar na lista de clientes</button>
+      </div>
+    </fieldset>
+
+    <fieldset class="fs cartazes">
+      <legend>Cartazes pedidos (<span id="carN">0</span> referências)</legend>
+      <div class="car-ferramentas">
+        <button type="button" class="btn primary" id="btnCarScan">📷 Ler QR e adicionar</button>
+        <input id="carPesq" type="search" placeholder="…ou pesquisar referência / artigo para adicionar">
+      </div>
+      <div id="carLista" class="sel-lista hidden"></div>
+      <div class="tabela-wrap">
+        <table class="tab-linhas">
+          <thead><tr><th>Referência / artigo</th><th>Cartazes</th><th>Metros</th><th></th></tr></thead>
+          <tbody id="carLinhas"></tbody>
+        </table>
+      </div>
+    </fieldset>
+
+    <div class="grid">
+      <label>Estado
+        <select name="estado">
+          <option value="rascunho">Rascunho</option>
+          <option value="a_preparar">Confirmado – a preparar</option>
+          <option value="enviado">Enviado</option>
+        </select>
+      </label>
+      <label class="larga">Observações <textarea name="notas" rows="2"></textarea></label>
+    </div>
+
+    <p id="carInfo" class="muted"></p>
+    <p id="carErro" class="erro"></p>
+    <div class="modal-foot wrap">
+      <button type="button" class="btn danger" id="btnApagarCar">Apagar</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn" id="btnCarGuardar">Guardar rascunho</button>
+      <button type="button" class="btn primary" id="btnCarConfirmar">✔ Confirmar pedido</button>
+      <button type="button" class="btn" id="btnCarPdf">📄 PDF</button>
+      <button type="button" class="btn" id="btnCarMailto">✉ Email</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- CLIENTES -->
+<dialog id="modalClientes">
+  <div class="modal-head">
+    <h2>Clientes</h2>
+    <button type="button" class="btn ghost" id="btnFecharClientes">✕</button>
+  </div>
+  <div class="car-ferramentas">
+    <input id="pesqCli" type="search" placeholder="Pesquisar nome, morada, contacto…">
+    <button type="button" class="btn primary" id="btnNovoCli">+ Novo cliente</button>
+  </div>
+  <div id="listaCli" class="sel-lista"></div>
+</dialog>
+<dialog id="modalCli">
+  <form id="formCli" method="dialog">
+    <div class="modal-head">
+      <h2 id="cliTitulo">Cliente</h2>
+      <button type="button" class="btn ghost" id="btnFecharCli">✕</button>
+    </div>
+    <div class="grid">
+      <label>Nome * <input name="nome" required></label>
+      <label>Pessoa de contacto <input name="pessoa_contacto"></label>
+      <label>Contacto (telefone) <input name="contacto"></label>
+      <label>Email <input name="email" type="email"></label>
+      <label>NIF <input name="nif"></label>
+      <label class="larga">Morada <input name="morada"></label>
+      <label class="larga">Notas <textarea name="notas" rows="2"></textarea></label>
+    </div>
+    <label class="chk"><input type="checkbox" name="ativo" checked> Cliente ativo</label>
+    <p id="cliErro" class="erro"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn danger hidden" id="btnApagarCli">Apagar</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn primary" id="btnGuardarCli">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- CÓPIAS DE SEGURANÇA -->
 <dialog id="modalBackup">
   <div class="modal-head">
@@ -280,6 +451,9 @@
     <input type="file" id="ficheiroRestaurar" accept=".json,application/json">
   </div>
 </dialog>
+
+<!-- área usada só para imprimir etiquetas -->
+<div id="areaImpressao"></div>
 
 <div id="toast" class="toast hidden"></div>
 

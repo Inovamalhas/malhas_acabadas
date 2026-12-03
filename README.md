@@ -15,6 +15,36 @@ Funciona no browser do PC e do telemóvel e pode ser instalada no ecrã inicial 
 
 ---
 
+## Novidades da v6 – Etiquetas com QR, clientes e pedidos de cartazes
+
+**Como atualizar:**
+1. No Supabase → **SQL Editor**: correr `migracao_v5.sql` (se ainda não correu) e depois `migracao_v6.sql`. Não apagam dados e podem ser repetidos.
+2. No GitHub, substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md` e acrescentar `migracao_v5.sql` e `migracao_v6.sql`. **Não substituir o seu `config.js`.**
+3. Abrir a app e recarregar a página (no telemóvel, fechar e reabrir a app).
+
+### Etiquetas (folha A4 com 24 iguais)
+- Ao criar uma amostra, a ficha fica aberta: botão **🏷 Etiquetas (folha A4)**. Também existe **🏷 Etiquetas** na lista de Amostras.
+- Cada etiqueta tem **referência, artigo, acabamento, largura, gramagem** e **QR code**. Por defeito imprime uma folha de 3 × 8 = 24 etiquetas iguais.
+- "Saltar etiquetas já usadas" permite aproveitar folhas já começadas; em "Ajustar folha" muda colunas, linhas e margem se o seu papel autocolante for diferente.
+- Na impressão: escala **100 %**, sem margens nem cabeçalhos/rodapés.
+
+### QR que só abre dentro da app
+- O QR **não tem endereço web**: guarda apenas um código interno. Lido com outra app ou com a câmara do telemóvel não abre nada.
+- Para abrir a ficha do artigo: botão **📷** no topo da app → apontar à etiqueta (a câmara é usada dentro da app). É sempre preciso ter login para ver os dados.
+- Precisa de permissão da câmara no browser (a app já está em https). Se a câmara falhar, há um campo para escrever a referência.
+
+### Clientes
+- Em **Amostras → 👥 Clientes**: lista com nome, morada, pessoa de contacto, contacto (telefone), email, NIF e notas. Pode acrescentar, editar, desativar ou apagar.
+
+### Pedido de cartazes (em Amostras)
+- Botão **📋 Pedido de cartazes**, ao lado de "+ Nova amostra". **📋 Pedidos de cartazes** (na lista de Amostras) mostra os pedidos feitos.
+- **Cliente:** escolhe da lista, ou **"Novo cliente (provisório)"**. O provisório fica só guardado nesse pedido; só entra na lista de clientes se carregar em **✔ Confirmar e guardar na lista de clientes**.
+- **Linhas:** **📷 Ler QR e adicionar** (o leitor fica aberto e cada QR acrescenta uma linha) ou pesquisa manual. Em cada linha altera o **nº de cartazes** e, se o cliente quiser, os **metros de malha**.
+- **Guardar rascunho** ou **✔ Confirmar pedido** (fica "Confirmado"; depois pode passar a "Enviado" no campo Estado).
+- **📄 PDF:** abre a janela de impressão; escolha **"Guardar como PDF"** e partilhe o ficheiro por email (no telemóvel, pelo menu de partilha). O PDF tem cliente, morada, contacto, linhas, totais, observações e assinatura.
+- **✉ Email:** abre o seu programa de email com o texto já escrito e o destinatário preenchido (anexe o PDF). A assinatura pode ser definida em `config.js` com `ASSINATURA: "O seu nome\nEmpresa"` (opcional).
+- Envio automático de email diretamente pela app: não está incluído (exige serviço de email externo); fica para depois se fizer falta.
+
 ## Novidades da v4 – Amostras e stock em metros
 - Dois menus no topo: **Encomendas** (por defeito) e **Amostras**.
 - **Amostras:** referência, descrição, composição, gramagem, largura, ligamento, acabamento, cores, preço (€/m ou €/kg), stock mínimo, localização, fornecedor e notas.
@@ -50,7 +80,7 @@ Não corra o `schema.sql`. Corra apenas `migracao_v2.sql` (uma vez) no SQL Edito
 
 1. Criar conta em https://github.com se ainda não tiver.
 2. **New repository** (botão + no canto superior direito): nome `malhas-acabadas`, **Public** (o GitHub Pages gratuito exige repositório público; os dados continuam protegidos pelo login), Create repository.
-3. **Carregar os ficheiros**: na página do repositório → **Add file → Upload files** → arrastar todos os ficheiros desta pasta (`index.html`, `styles.css`, `app.js`, `config.js`, `manifest.json`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `schema.sql`, `migracao_v2.sql`, `migracao_v3.sql`, `migracao_v4.sql`, `README.md`) → **Commit changes**.
+3. **Carregar os ficheiros**: na página do repositório → **Add file → Upload files** → arrastar todos os ficheiros desta pasta (`index.html`, `styles.css`, `app.js`, `config.js`, `manifest.json`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `schema.sql`, `migracao_v2.sql`, `migracao_v3.sql`, `migracao_v4.sql`, `migracao_v5.sql`, `migracao_v6.sql`, `README.md`) → **Commit changes**.
    *(Alternativa com git: `git init`, `git add .`, `git commit -m "app malhas"`, `git branch -M main`, `git remote add origin https://github.com/SEU-UTILIZADOR/malhas-acabadas.git`, `git push -u origin main`.)*
 4. **Publicar**: **Settings → Pages** → em *Build and deployment* escolher **Deploy from a branch**, branch **main**, pasta **/ (root)** → Save.
 5. Ao fim de 1–2 minutos o endereço aparece no topo da página, no formato `https://SEU-UTILIZADOR.github.io/malhas-acabadas/`.
