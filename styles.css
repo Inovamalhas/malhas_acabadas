@@ -294,3 +294,17 @@ dialog#modalClientes,dialog#modalCli{border-top:8px solid #7c3aed}
 .btn-lixo:hover,.btn-lixo:focus{opacity:1;background:#fee2e2;border-color:#fca5a5}
 .btn.danger{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
 .etq-comp{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tab-linhas input.in-cor{width:96px}
+
+/* ---------- v9 ---------- */
+.fs.pessoas{--c:#103e62}
+.pessoa-linha{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.4fr auto;gap:.4rem;margin-bottom:.4rem}
+@media(max-width:640px){.pessoa-linha{grid-template-columns:1fr 1fr}.pessoa-linha input:first-child{grid-column:1/-1}}
+.obs-int{--c:#6b7280}.obs-cli{--c:#103e62}
+label.obs-int textarea{background:#f3f4f6;border-color:#9ca3af}
+label.obs-cli textarea{background:#eaf2f8;border-color:#103e62}
+.car-foto{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.3rem 0 .6rem}
+.car-foto img{height:56px;border-radius:6px;border:1px solid var(--borda);cursor:zoom-in;vertical-align:middle}
+.tab-linhas input.in-obs{width:100%;margin-top:.25rem;font-size:12px}
+.badge.prov{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+dialog#modalFoto{width:min(900px,96vw)}

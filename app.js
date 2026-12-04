@@ -503,7 +503,7 @@ function cartaoAmo(am) {
   const st = estadoStock(am), s = stockDe(am), usos = usosDe(am).length;
   // chips coloridos como os painéis da ficha: composição (violeta), gramagem/largura/ligamento/acabamento (azul)
   const carac = [[am.composicao, "c-comp"], [am.gramagem ? `${numPT(am.gramagem, 1)} g/m²` : "", "c-med"], [am.largura_cm ? `${numPT(am.largura_cm, 1)} cm` : "", "c-med"],
-    [am.ligamento, "c-acab"], [am.acabamento, "c-acab"]].filter((c) => c[0]);
+    [am.ligamento, "c-acab"], [(am.acabamento || "").split("\n")[0].slice(0, 34), "c-acab"]].filter((c) => c[0]);
   return `<div class="card amo s-${st} ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
     <div class="linha1"><span class="ref">${esc(am.referencia)}</span><span class="linha-dir"><span class="stock s-${st}">${numPT(s)} m</span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>
     <div class="sub">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</div>
@@ -531,7 +531,7 @@ $("#listaAmo").addEventListener("click", (ev) => {
 /* ficha da amostra */
 const formAmo = $("#formAmo");
 const CAMPOS_AMO = ["referencia", "descricao", "composicao", "gramagem", "largura_cm", "ligamento", "acabamento", "cores",
-  "preco", "preco_unidade", "stock_minimo_m", "localizacao", "fornecedor", "notas"];
+  "preco", "preco_unidade", "stock_minimo_m", "localizacao", "fornecedor", "notas", "obs_cliente"];
 const NUM_AMO = ["gramagem", "largura_cm", "preco", "stock_minimo_m"];
 
 function abrirAmo(am) {
@@ -868,11 +868,15 @@ async function carregarClientes() {
   clientes = data;
 }
 const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt");
-const cliSub = (c) => [c.pessoa_contacto, c.contacto, c.morada].filter(Boolean).join(" · ");
+const pessoasDe = (c) => { // pessoas de contacto da ficha (com compatibilidade com o campo antigo)
+  const l = (Array.isArray(c.contactos) ? c.contactos : []).filter((x) => x && x.nome);
+  return l.length || !c.pessoa_contacto ? l : [{ nome: c.pessoa_contacto, funcao: "", contacto: c.contacto || "", email: c.email || "" }];
+};
+const cliSub = (c) => { const ps = pessoasDe(c); return [ps.length ? ps.map((p) => p.nome).join(", ") : "", c.contacto, c.morada].filter(Boolean).join(" · "); };
 
 function desenharClientes() {
   const q = $("#pesqCli").value.trim().toLowerCase();
-  const lista = clientes.filter((c) => !q || [c.nome, c.morada, c.pessoa_contacto, c.contacto, c.email, c.nif]
+  const lista = clientes.filter((c) => !q || [c.nome, c.morada, c.contacto, c.email, c.nif, ...pessoasDe(c).map((p) => p.nome)]
     .some((v) => (v || "").toLowerCase().includes(q))).sort(porNome);
   $("#listaCli").innerHTML = lista.length ? lista.map((c) => `<div class="sel-item" data-cli="${c.id}" style="cursor:pointer">
       <span><b>${esc(c.nome)}</b>${c.ativo ? "" : ' <small class="muted">(inativo)</small>'}<span class="cli-sub">${esc(cliSub(c))}</span></span></div>`).join("")
@@ -889,21 +893,44 @@ $("#listaCli").addEventListener("click", (ev) => {
 $("#btnNovoCli").onclick = () => abrirCli(null);
 
 const formCli = $("#formCli");
-const CAMPOS_CLI = ["nome", "morada", "pessoa_contacto", "contacto", "email", "nif", "notas"];
+const CAMPOS_CLI = ["nome", "morada", "contacto", "email", "nif", "notas"];
+let cliPessoas = [];
 function abrirCli(c) {
   cliAtual = c || null;
   formCli.reset(); $("#cliErro").textContent = "";
   $("#cliTitulo").textContent = c ? "Cliente – " + c.nome : "Novo cliente";
   if (c) { CAMPOS_CLI.forEach((k) => formCli[k].value = c[k] ?? ""); formCli.ativo.checked = !!c.ativo; }
+  cliPessoas = c ? pessoasDe(c).map((p) => ({ nome: p.nome || "", funcao: p.funcao || "", contacto: p.contacto || "", email: p.email || "" })) : [];
+  if (!cliPessoas.length) cliPessoas.push({ nome: "", funcao: "", contacto: "", email: "" });
+  desenharPessoasCli();
   $("#btnApagarCli").classList.toggle("hidden", !c);
   $("#modalCli").showModal();
 }
+function desenharPessoasCli() {
+  $("#cliPessoas").innerHTML = cliPessoas.map((p, i) => `<div class="pessoa-linha">
+      <input data-i="${i}" data-k="nome" value="${esc(p.nome)}" placeholder="Nome *" aria-label="Nome da pessoa ${i + 1}">
+      <input data-i="${i}" data-k="funcao" value="${esc(p.funcao)}" placeholder="Função" aria-label="Função">
+      <input data-i="${i}" data-k="contacto" value="${esc(p.contacto)}" placeholder="Telefone" aria-label="Telefone">
+      <input data-i="${i}" data-k="email" type="email" value="${esc(p.email)}" placeholder="Email" aria-label="Email">
+      <button type="button" class="btn ghost small" data-rem-p="${i}" title="Remover pessoa">✕</button></div>`).join("");
+}
+$("#cliPessoas").addEventListener("input", (ev) => { const i = ev.target.dataset.i; if (i !== undefined) cliPessoas[i][ev.target.dataset.k] = ev.target.value; });
+$("#cliPessoas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-rem-p]"); if (!b) return;
+  cliPessoas.splice(+b.dataset.remP, 1); if (!cliPessoas.length) cliPessoas.push({ nome: "", funcao: "", contacto: "", email: "" }); desenharPessoasCli();
+});
+$("#btnCliAddPessoa").onclick = () => { cliPessoas.push({ nome: "", funcao: "", contacto: "", email: "" }); desenharPessoasCli(); $("#cliPessoas").querySelector(".pessoa-linha:last-child input").focus(); };
 $("#btnFecharCli").onclick = () => $("#modalCli").close();
 formCli.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const d = {}; CAMPOS_CLI.forEach((k) => { const v = formCli[k].value.trim(); d[k] = v === "" ? null : v; });
   d.ativo = formCli.ativo.checked;
   if (!d.nome) { $("#cliErro").textContent = "Indique o nome."; return; }
+  const pessoas = cliPessoas.map((p) => ({ nome: p.nome.trim(), funcao: p.funcao.trim(), contacto: p.contacto.trim(), email: p.email.trim() })).filter((p) => p.nome || p.funcao || p.contacto || p.email);
+  if (pessoas.some((p) => !p.nome)) { $("#cliErro").textContent = "Cada pessoa de contacto precisa de nome."; return; }
+  const mau = pessoas.find((p) => p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email));
+  if (mau) { $("#cliErro").textContent = "Email inválido em " + mau.nome + "."; return; }
+  d.contactos = pessoas; d.pessoa_contacto = pessoas.length ? pessoas[0].nome : null;
   const q = cliAtual ? db.from("clientes").update(d).eq("id", cliAtual.id).select().single() : db.from("clientes").insert(d).select().single();
   const { error } = await q;
   if (error) { $("#cliErro").textContent = error.message; return; }
@@ -926,7 +953,7 @@ const formCar = $("#formCar");
 let carAtual = null, carSel = new Map(), carCliId = null, avisouV5 = false;
 
 async function carregarPedidos() {
-  const { data, error } = await db.from("cartazes_pedidos").select("*, cartazes_itens(*)").order("criado_em", { ascending: false });
+  const { data, error } = await db.from("cartazes_pedidos").select("id,cliente_id,provisorio,cliente,email,contacto,telefone,morada,assunto,mensagem,notas,estado,email_enviado_em,email_erro,criado_em,atualizado_em, cartazes_itens(*)").order("criado_em", { ascending: false });
   if (error) {
     pedidos = [];
     if (!avisouV5) { avisouV5 = true; toast("Cartazes: " + error.message + " (já correu o migracao_v6.sql?)"); }
@@ -952,7 +979,7 @@ function cartaoCar(p) {
   const it = [...(p.cartazes_itens || [])].sort(porRef);
   const criado = new Date(p.criado_em).toLocaleDateString("pt-PT");
   return `<div class="card car est-${p.estado}" data-car="${p.id}">
-    <div class="linha1"><span class="ref">${esc(p.cliente)}${p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="linha-dir"><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span><button type="button" class="btn-lixo" data-del-car="${p.id}" title="Eliminar pedido" aria-label="Eliminar pedido de ${esc(p.cliente)}">🗑</button></span></div>
+    <div class="linha1"><span class="ref">${p.cliente === SEM_NOME ? "📇 " : ""}${esc(p.cliente)}${p.cliente === SEM_NOME ? ' <span class="badge prov">Dados por preencher</span>' : p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="linha-dir"><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span><button type="button" class="btn-lixo" data-del-car="${p.id}" title="Eliminar pedido" aria-label="Eliminar pedido de ${esc(p.cliente)}">🗑</button></span></div>
     ${p.contacto || p.telefone ? `<div class="sub">${esc([p.contacto, p.telefone].filter(Boolean).join(" · "))}</div>` : ""}
     <div class="carac">${it.slice(0, 8).map((i) => `<span>${esc(i.referencia)}</span>`).join("")}${it.length > 8 ? `<span>+${it.length - 8}</span>` : ""}</div>
     <div class="amo-info"><span>📅 ${criado}</span><span>${it.length} referência${it.length === 1 ? "" : "s"}</span><span>${totalCartazes(p)} cartaz${totalCartazes(p) === 1 ? "" : "es"}</span>${p.email_enviado_em ? `<span class="env-ok">✉ enviado ${new Date(p.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : ""}</div>
@@ -981,16 +1008,32 @@ function modoCliente(modo) { // "lista" (campos bloqueados) | "provisorio" (edit
   CAMPOS_CLI_CAR.forEach((k) => { formCar[k].readOnly = !ed; });
   $("#carProvBox").classList.toggle("hidden", !ed);
   $("#carProv").classList.toggle("hidden", !ed);
+  if (modo !== "lista") $("#carPessoaBox").classList.add("hidden");
 }
+function preencherPessoas(c, atual, aplicar) { // lista as pessoas de contacto da ficha; escolher uma preenche contacto e email
+  const ps = pessoasDe(c), sel = $("#carPessoaSel");
+  $("#carPessoaBox").classList.toggle("hidden", !ps.length);
+  sel.innerHTML = ps.map((p, i) => `<option value="${i}">${esc(p.nome)}${p.funcao ? " – " + esc(p.funcao) : ""}</option>`).join("") + `<option value="-1">— Sem pessoa específica —</option>`;
+  const k = ps.findIndex((p) => p.nome === atual);
+  sel.value = String(k >= 0 ? k : (aplicar ? 0 : -1));
+  if (aplicar) aplicarPessoa(c);
+}
+function aplicarPessoa(c) {
+  const p = pessoasDe(c)[+$("#carPessoaSel").value];
+  formCar.contacto.value = p ? p.nome : "";
+  formCar.telefone.value = (p && p.contacto) || c.contacto || "";
+  formCar.email.value = (p && p.email) || c.email || "";
+  mostrarDestinos();
+}
+$("#carPessoaSel").addEventListener("change", () => { const c = clientes.find((x) => x.id === carCliId); if (c) aplicarPessoa(c); });
 $("#carCliSel").addEventListener("change", () => {
   const v = $("#carCliSel").value;
   if (v === "__novo") { carCliId = null; CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = ""); modoCliente("provisorio"); formCar.cliente.focus(); }
   else if (v) {
     const c = clientes.find((x) => x.id === v); if (!c) return;
     carCliId = c.id;
-    formCar.cliente.value = c.nome; formCar.contacto.value = c.pessoa_contacto || ""; formCar.telefone.value = c.contacto || "";
-    formCar.email.value = c.email || ""; formCar.morada.value = c.morada || "";
-    modoCliente("lista");
+    formCar.cliente.value = c.nome; formCar.morada.value = c.morada || "";
+    modoCliente("lista"); preencherPessoas(c, "", true);
   } else { carCliId = null; CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = ""); modoCliente(""); }
 });
 $("#btnCarConfirmaCli").onclick = async () => { // o cliente provisório só entra na lista se confirmar
@@ -999,38 +1042,46 @@ $("#btnCarConfirmaCli").onclick = async () => { // o cliente provisório só ent
   if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim())) return erro("O email do cliente não é válido.");
   if (clientes.some((c) => c.nome.trim().toLowerCase() === nome.toLowerCase())) return erro("Já existe um cliente com este nome na lista – escolha-o na lista.");
   $("#carErro").textContent = "";
-  const d = { nome, morada: f.morada.value.trim() || null, pessoa_contacto: f.contacto.value.trim() || null,
+  const pessoa = f.contacto.value.trim();
+  const d = { nome, morada: f.morada.value.trim() || null, pessoa_contacto: pessoa || null,
+    contactos: pessoa ? [{ nome: pessoa, funcao: "", contacto: f.telefone.value.trim(), email: f.email.value.trim() }] : [],
     contacto: f.telefone.value.trim() || null, email: f.email.value.trim() || null };
   const { data, error } = await db.from("clientes").insert(d).select().single();
   if (error) return erro(error.message);
   await carregarClientes();
   carCliId = data.id; preencherSelectClientes(); $("#carCliSel").value = data.id; modoCliente("lista");
+  { const c = clientes.find((x) => x.id === data.id); if (c) preencherPessoas(c, pessoa, false); }
   toast("Cliente guardado na lista");
 };
 
 /* -- linhas do pedido -- */
-const novaLinha = (am) => ({ amostra_id: am.id, referencia: am.referencia, descricao: am.descricao, composicao: am.composicao, cartazes: 1, metros: null });
+const novaLinha = (am) => ({ amostra_id: am.id, referencia: am.referencia, descricao: am.descricao, composicao: am.composicao,
+  cor: am.cores || "", obs: am.obs_cliente || "", preco: am.preco ?? null, preco_unidade: am.preco_unidade || "m", cartazes: 1, metros: null });
 function desenharLinhas() {
   $("#carErro").textContent = "";
   const linhas = [...carSel.entries()].sort((a, b) => porRef(a[1], b[1]));
   $("#carN").textContent = carSel.size;
   $("#carLinhas").innerHTML = linhas.length ? linhas.map(([k, l]) => `<tr>
-      <td><b>${esc(l.referencia)}</b><small>${esc(l.descricao || "")}</small></td>
+      <td><b>${esc(l.referencia)}</b><small>${esc(l.descricao || "")}</small>
+        <input type="text" class="in-obs" value="${esc(l.obs || "")}" data-lin="${k}" data-campo="obs" placeholder="observação no pedido (opcional)" aria-label="Observação ${esc(l.referencia)}"></td>
+      <td><input type="text" class="in-cor" value="${esc(l.cor || "")}" data-lin="${k}" data-campo="cor" placeholder="cor" aria-label="Cor ${esc(l.referencia)}"></td>
       <td><input type="number" min="1" max="999" step="1" value="${l.cartazes}" data-lin="${k}" data-campo="cartazes" aria-label="Cartazes ${esc(l.referencia)}"></td>
       <td><input type="number" min="0" step="any" value="${l.metros ?? ""}" placeholder="—" data-lin="${k}" data-campo="metros" aria-label="Metros ${esc(l.referencia)}"></td>
       <td><button type="button" class="btn ghost small" data-rem="${k}" title="Remover">✕</button></td></tr>`).join("")
-    : `<tr><td colspan="4" class="vazio-linhas">Ainda sem linhas. Leia o QR de uma amostra ou pesquise acima.</td></tr>`;
+    : `<tr><td colspan="5" class="vazio-linhas">Ainda sem linhas. Leia o QR de uma amostra ou pesquise acima.</td></tr>`;
 }
 function lerLinha(inp) {
   const l = carSel.get(inp.dataset.lin); if (!l) return;
-  if (inp.dataset.campo === "cartazes") l.cartazes = Math.max(1, Math.min(999, parseInt(inp.value) || 1));
+  if (inp.dataset.campo === "cor") l.cor = inp.value.trim();
+  else if (inp.dataset.campo === "obs") l.obs = inp.value.trim();
+  else if (inp.dataset.campo === "cartazes") l.cartazes = Math.max(1, Math.min(999, parseInt(inp.value) || 1));
   else { const v = parseFloat(String(inp.value).replace(",", ".")); l.metros = isNaN(v) || v <= 0 ? null : v; }
 }
 $("#carLinhas").addEventListener("input", (ev) => { if (ev.target.dataset.lin) lerLinha(ev.target); });
 $("#carLinhas").addEventListener("change", (ev) => {
   const i = ev.target; if (!i.dataset.lin) return;
   lerLinha(i); const l = carSel.get(i.dataset.lin);
-  if (l) i.value = i.dataset.campo === "cartazes" ? l.cartazes : (l.metros ?? "");
+  if (l && i.dataset.campo !== "cor" && i.dataset.campo !== "obs") i.value = i.dataset.campo === "cartazes" ? l.cartazes : (l.metros ?? "");
 });
 $("#carLinhas").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-rem]"); if (b) { carSel.delete(b.dataset.rem); desenharLinhas(); }
@@ -1045,7 +1096,7 @@ function desenharPesquisa() {
   if (!q) return;
   const lista = amostras.filter((a) => a.ativa && [a.referencia, a.descricao, a.acabamento].some((v) => (v || "").toLowerCase().includes(q))).sort(porRef).slice(0, 30);
   box.innerHTML = lista.length ? lista.map((a) => `<div class="sel-item ${carSel.has(a.id) ? "marcada" : ""}" data-add="${a.id}" style="cursor:pointer">
-      <span><b>${esc(a.referencia)}</b> ${esc(a.descricao)} <small class="muted">${esc(a.acabamento || "")}</small></span><span>${carSel.has(a.id) ? "✓ já adicionada" : "+ adicionar"}</span></div>`).join("")
+      <span><b>${esc(a.referencia)}</b> ${esc(a.descricao)} <small class="muted">${esc((a.acabamento || "").split("\n")[0])}</small></span><span>${carSel.has(a.id) ? "✓ já adicionada" : "+ adicionar"}</span></div>`).join("")
     : `<p class="muted" style="padding:.5rem">Nenhuma amostra com esta pesquisa.</p>`;
 }
 $("#carPesq").addEventListener("input", desenharPesquisa);
@@ -1061,19 +1112,59 @@ $("#btnCarScan").onclick = () => abrirScanner((id) => { // leitura contínua: ca
   $("#scanUltimo").textContent = `✓ ${am.referencia} – ${am.descricao} adicionada (${carSel.size} no pedido)`;
 }, true);
 
+/* -- foto do cartão de visita (para preencher os dados mais tarde) -- */
+const SEM_NOME = "Cliente por identificar";
+let carFoto = null, carFotoMudou = false;
+async function reduzirFoto(file) { // reduz a foto (máx. 1400 px, JPEG) para ficar leve na base de dados
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, ko) => { img.onload = ok; img.onerror = () => ko(new Error("Não foi possível ler a imagem.")); img.src = url; });
+    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.72);
+  } finally { URL.revokeObjectURL(url); }
+}
+function mostrarFoto() {
+  $("#carFotoBox").classList.toggle("hidden", !carFoto);
+  if (carFoto) $("#carFotoImg").src = carFoto;
+  $("#btnCarFoto").textContent = carFoto ? "📇 Trocar foto do cartão" : "📇 Foto do cartão de visita";
+}
+$("#btnCarFoto").onclick = () => $("#carFotoInput").click();
+$("#carFotoInput").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  try { carFoto = await reduzirFoto(f); carFotoMudou = true; mostrarFoto(); $("#carErro").textContent = ""; }
+  catch (e) { $("#carErro").textContent = e.message; }
+});
+$("#btnCarFotoRem").onclick = () => { carFoto = null; carFotoMudou = true; mostrarFoto(); };
+$("#carFotoImg").onclick = () => { $("#fotoGrande").src = carFoto; $("#modalFoto").showModal(); };
+$("#btnFecharFoto").onclick = () => $("#modalFoto").close();
+async function carregarFotoPedido(id) { // a foto não vem na lista (é pesada): vai buscar-se ao abrir o pedido
+  const { data } = await db.from("cartazes_pedidos").select("cartao_foto").eq("id", id).single();
+  const foto = data && !Array.isArray(data) ? data.cartao_foto : Array.isArray(data) && data[0] ? data[0].cartao_foto : null;
+  if (carAtual && carAtual.id === id && !carFotoMudou) { carFoto = foto || null; mostrarFoto(); }
+}
+
 /* -- abrir / guardar -- */
 function abrirCar(p) {
   carAtual = p || null;
   formCar.reset(); $("#carErro").textContent = "";
+  carFoto = null; carFotoMudou = false; mostrarFoto();
   carSel = new Map();
   (p ? p.cartazes_itens || [] : []).forEach((i) => carSel.set(i.amostra_id || "x" + i.id,
-    { amostra_id: i.amostra_id, referencia: i.referencia, descricao: i.descricao, composicao: i.composicao, cartazes: i.cartazes || 1, metros: i.metros ?? null }));
+    { amostra_id: i.amostra_id, referencia: i.referencia, descricao: i.descricao, composicao: i.composicao,
+      cor: i.cor ?? "", obs: i.obs ?? "", preco: i.preco ?? null, preco_unidade: i.preco_unidade || "m", cartazes: i.cartazes || 1, metros: i.metros ?? null }));
   carCliId = p ? p.cliente_id : null;
   preencherSelectClientes();
   if (p) {
     CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = p[k] ?? "");
+    if (p.cliente === SEM_NOME) formCar.cliente.value = ""; // cliente ainda por identificar (só há a foto do cartão)
     formCar.estado.value = p.estado; formCar.notas.value = p.notas ?? "";
-    if (p.cliente_id && clientes.some((c) => c.id === p.cliente_id)) { $("#carCliSel").value = p.cliente_id; modoCliente("lista"); }
+    if (p.cliente_id && clientes.some((c) => c.id === p.cliente_id)) {
+      $("#carCliSel").value = p.cliente_id; modoCliente("lista");
+      preencherPessoas(clientes.find((c) => c.id === p.cliente_id), p.contacto, false);
+    }
     else { $("#carCliSel").value = "__novo"; carCliId = null; modoCliente("provisorio"); }
   } else { $("#carCliSel").value = ""; modoCliente(""); }
   $("#carPesq").value = ""; desenharPesquisa();
@@ -1083,19 +1174,22 @@ function abrirCar(p) {
   $("#carCopias").value = copiasPadrao(); mostrarDestinos();
   desenharLinhas();
   if (!$("#modalCar").open) $("#modalCar").showModal();
+  if (p) carregarFotoPedido(p.id);
 }
 $("#btnFecharCar").onclick = () => $("#modalCar").close();
 
 async function guardarCar(estado, exigeLinhas) {
   const f = formCar, erro = (m) => { $("#carErro").textContent = m; return null; };
-  const nome = f.cliente.value.trim(), email = f.email.value.trim();
-  if (!nome) return erro("Escolha um cliente da lista ou registe um novo.");
+  let nome = f.cliente.value.trim(); const email = f.email.value.trim();
+  if (!nome && carFoto && !exigeLinhas) nome = SEM_NOME; // rascunho só com a foto do cartão: dados a preencher depois
+  if (!nome) return erro(carFoto ? "Preencha os dados do cliente a partir do cartão de visita (foto guardada)." : "Escolha um cliente da lista ou registe um novo.");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return erro("O email do cliente não é válido.");
   if (exigeLinhas && !carSel.size) return erro("Adicione pelo menos uma amostra ao pedido.");
   $("#carErro").textContent = "";
   const dados = { cliente_id: carCliId, provisorio: !carCliId, cliente: nome, contacto: f.contacto.value.trim() || null,
     telefone: f.telefone.value.trim() || null, email: email || null, morada: f.morada.value.trim() || null,
     notas: f.notas.value.trim() || null, estado: estado || f.estado.value };
+  if (carFotoMudou || !carAtual) dados.cartao_foto = carFoto; // só envia a foto quando é nova/alterada
   const q = carAtual ? db.from("cartazes_pedidos").update(dados).eq("id", carAtual.id).select().single()
                      : db.from("cartazes_pedidos").insert(dados).select().single();
   const { data, error } = await q;
@@ -1106,11 +1200,12 @@ async function guardarCar(estado, exigeLinhas) {
   }
   if (carSel.size) {
     const itens = [...carSel.values()].map((s) => ({ pedido_id: data.id, amostra_id: s.amostra_id || null, referencia: s.referencia,
-      descricao: s.descricao || null, composicao: s.composicao || null, cartazes: s.cartazes || 1, metros: s.metros }));
+      descricao: s.descricao || null, composicao: s.composicao || null, cor: s.cor || null, obs: s.obs || null, preco: s.preco ?? null,
+      preco_unidade: s.preco_unidade || null, cartazes: s.cartazes || 1, metros: s.metros }));
     const e2 = (await db.from("cartazes_itens").insert(itens)).error;
     if (e2) return erro(e2.message);
   }
-  carAtual = data;
+  carAtual = data; carFotoMudou = false;
   await carregar();
   carAtual = pedidos.find((x) => x.id === data.id) || data;
   formCar.estado.value = carAtual.estado;
@@ -1142,15 +1237,27 @@ function novoPdf() {
     .replace(/[\\()]/g, "\\$&");
   const cor = (c) => c.map((v) => (v / 255).toFixed(3)).join(" ");
   const ops = () => paginas[paginas.length - 1];
+  const fnt = (neg, serif) => (serif ? "F3" : neg ? "F2" : "F1");
+  let imagem = null; // JPEG (string Latin-1 com os bytes) usado no cabeçalho
   const api = {
     W, H,
+    imagem(jpeg, w, h) { imagem = { jpeg, w, h }; },
+    desenharImagem(x, y, w, h) { ops().push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(H - y - h).toFixed(2)} cm /Im1 Do Q`); },
     pagina() { paginas.push([]); },
-    larg(t, sz, neg) { cx.font = `${neg ? "bold " : ""}${sz}px Arial, Helvetica, sans-serif`; return cx.measureText(String(t)).width; },
-    quebrar(t, max, sz, neg) { // parte o texto em linhas que cabem em "max"
+    larg(t, sz, neg, serif) {
+      cx.font = `${neg ? "bold " : ""}${sz}px ${serif ? '"Times New Roman", Times, serif' : "Arial, Helvetica, sans-serif"}`;
+      return cx.measureText(String(t)).width;
+    },
+    quebrar(t, max, sz, neg) { // parte o texto em linhas que cabem em "max" (palavras muito longas são cortadas)
       const out = [];
       for (const par of String(t).split(/\n/)) {
         let linha = "";
-        for (const pal of par.split(/\s+/).filter(Boolean)) {
+        for (let pal of par.split(/\s+/).filter(Boolean)) {
+          while (api.larg(pal, sz, neg) > max && pal.length > 1) { // palavra maior que a coluna
+            let k = pal.length; while (k > 1 && api.larg(pal.slice(0, k), sz, neg) > max) k--;
+            if (linha) { out.push(linha); linha = ""; }
+            out.push(pal.slice(0, k)); pal = pal.slice(k);
+          }
           const prova = linha ? linha + " " + pal : pal;
           if (api.larg(prova, sz, neg) <= max || !linha) linha = prova; else { out.push(linha); linha = pal; }
         }
@@ -1158,28 +1265,31 @@ function novoPdf() {
       }
       return out;
     },
-    texto(x, y, t, { sz = 10, neg = false, c = [17, 24, 39], dir = false } = {}) { // y = linha de base, medido a partir do topo
-      const px = dir ? x - api.larg(t, sz, neg) : x;
-      ops().push(`BT /${neg ? "F2" : "F1"} ${sz} Tf ${cor(c)} rg ${px.toFixed(2)} ${(H - y).toFixed(2)} Td (${lat(t)}) Tj ET`);
+    texto(x, y, t, { sz = 10, neg = false, serif = false, c = [31, 42, 68], dir = false } = {}) { // y = linha de base, medido a partir do topo
+      const px = dir ? x - api.larg(t, sz, neg, serif) : x;
+      ops().push(`BT /${fnt(neg, serif)} ${sz} Tf ${cor(c)} rg ${px.toFixed(2)} ${(H - y).toFixed(2)} Td (${lat(t)}) Tj ET`);
     },
     rect(x, y, w, h, c) { ops().push(`${cor(c)} rg ${x.toFixed(2)} ${(H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); },
     caixa(x, y, w, h, c, esp = 0.8) { ops().push(`${cor(c)} RG ${esp} w ${x.toFixed(2)} ${(H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`); },
     linha(x1, y1, x2, y2, c, esp = 0.6) { ops().push(`${cor(c)} RG ${esp} w ${x1.toFixed(2)} ${(H - y1).toFixed(2)} m ${x2.toFixed(2)} ${(H - y2).toFixed(2)} l S`); },
     n: () => paginas.length,
-    texto_(i) { return paginas[i]; },
+    ops_(i) { return paginas[i]; },
     ficheiro() { // todos os caracteres são Latin-1 (1 byte), por isso length = nº de bytes
       let out = "%PDF-1.4\n"; const off = [], n = paginas.length;
       const add = (k, s) => { off[k] = out.length; out += `${k} 0 obj\n${s}\nendobj\n`; };
       add(1, "<< /Type /Catalog /Pages 2 0 R >>");
-      add(2, `<< /Type /Pages /Kids [${paginas.map((_, i) => `${6 + 2 * i} 0 R`).join(" ")}] /Count ${n} >>`);
+      add(2, `<< /Type /Pages /Kids [${paginas.map((_, i) => `${7 + 2 * i} 0 R`).join(" ")}] /Count ${n} >>`);
       add(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
       add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+      add(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>");
+      if (imagem) add(6, `<< /Type /XObject /Subtype /Image /Width ${imagem.w} /Height ${imagem.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imagem.jpeg.length} >>\nstream\n${imagem.jpeg}\nendstream`);
+      else add(6, "<< >>");
       paginas.forEach((o, i) => {
         const c = o.join("\n");
-        add(5 + 2 * i, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
-        add(6 + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`);
+        add(6 + 2 * i + 1 + 1, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+        add(7 + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Im1 6 0 R >> >> /Contents ${8 + 2 * i} 0 R >>`);
       });
-      const N = 5 + 2 * n, xr = out.length;
+      const N = 7 + 2 * n, xr = out.length;
       out += `xref\n0 ${N}\n0000000000 65535 f \n`;
       for (let i = 1; i < N; i++) out += String(off[i]).padStart(10, "0") + " 00000 n \n";
       out += `trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
@@ -1191,72 +1301,104 @@ function novoPdf() {
 const pdfBase64 = (s) => btoa(s);
 const pdfBlob = (s) => new Blob([Uint8Array.from(s, (c) => c.charCodeAt(0))], { type: "application/pdf" });
 
+const EMPRESA = { nome: "INOVAMALHAS, LDA.", morada: "Rua de Santo André, 158 - 4710-596 Adaúfe, Braga", nif: "513 791 850", tel: "+351 253 607 850", email: "geral@inovamalhas.pt" };
+// cliente do pedido: se estiver ligado à lista usa os dados da ficha de cliente; se for provisório, os que foram escritos no pedido
+function dadosCliente(p) {
+  const c = p.cliente_id ? clientes.find((x) => x.id === p.cliente_id) : null;
+  return { nome: c ? c.nome : p.cliente, morada: c ? c.morada : p.morada, pessoa: p.contacto, tel: p.telefone, email: p.email }; // pessoa/contacto/email: os do pedido (pessoa escolhida)
+}
+const precoTxt = (l) => (l.preco === null || l.preco === undefined || l.preco === "" ? "—" : `${Number(l.preco).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/${l.preco_unidade === "kg" ? "kg" : "m"}`);
+
+// PDF institucional: cabeçalho de papel timbrado da empresa e azul do papel timbrado (#103E62) + cinzentos, sem vermelhos
 function pdfPedido(p, linhas) {
-  const pdf = novoPdf(), { W, H } = pdf, M = 40, CW = W - 2 * M;
-  const TEAL = [15, 118, 110], VIOL = [124, 58, 237], CINZA = [107, 114, 128], ZEBRA = [240, 253, 250], BR = [255, 255, 255];
-  const col = { ref: M + 8, art: M + 100, cart: M + CW - 110, met: M + CW - 8 };
-  const wArt = col.cart - 60 - col.art;
+  const pdf = novoPdf(), { W, H } = pdf, M = 36, CW = W - 2 * M;
+  const BLUE = [16, 62, 98], NAVY = [31, 42, 68], CLARO = [233, 234, 237], ZEBRA = [244, 246, 249], BR = [255, 255, 255], CINZA = [107, 114, 128], CINZA2 = [75, 85, 99];
+  const cli = dadosCliente(p);
+  if (window.LOGO_PDF) pdf.imagem(atob(window.LOGO_PDF.b64), window.LOGO_PDF.w, window.LOGO_PDF.h);
+  const lim = H - 56; // limite inferior do conteúdo (rodapé abaixo)
+  // colunas: Referência, Artigo, Cor, Composição, Preço, N.º Cartazes, Metros
+  const larguras = [56, 112, 64, 100, 66, 58, 67]; const xs = []; let acc = M; larguras.forEach((w) => { xs.push(acc); acc += w; });
+  const PAD = 6, dir = [false, false, false, false, true, true, true];
+  const colX = (i) => (dir[i] ? xs[i] + larguras[i] - PAD : xs[i] + PAD), colW = (i) => larguras[i] - 2 * PAD;
   let y = 0;
+  const rotulos = ["Referência", "Artigo", "Cor", "Composição", "Preço", "N.º Cartazes", "Metros"];
   const cabecalhoTabela = () => {
-    pdf.rect(M, y, CW, 22, TEAL);
-    pdf.texto(col.ref, y + 15, "Referência", { sz: 10, neg: true, c: BR }); pdf.texto(col.art, y + 15, "Artigo", { sz: 10, neg: true, c: BR });
-    pdf.texto(col.cart, y + 15, "Cartazes", { sz: 10, neg: true, c: BR, dir: true }); pdf.texto(col.met, y + 15, "Metros de malha", { sz: 10, neg: true, c: BR, dir: true });
-    y += 22;
+    pdf.rect(M, y, CW, 30, BLUE);
+    rotulos.forEach((r, i) => pdf.quebrar(r, colW(i), 8.5, true).forEach((t, k, arr) =>
+      pdf.texto(colX(i), y + (arr.length > 1 ? 12 : 19) + k * 10, t, { sz: 8.5, neg: true, c: BR, dir: dir[i] })));
+    y += 30;
   };
-  const novaPagina = () => { pdf.pagina(); y = M; };
+  const novaPagina = () => { // páginas seguintes: faixa fina azul com o nome da empresa
+    pdf.pagina(); pdf.rect(0, 0, W, 30, BLUE);
+    pdf.texto(M, 20, EMPRESA.nome, { sz: 11, neg: true, serif: true, c: BR }); pdf.texto(W - M, 20, "Pedido de cartazes", { sz: 9, c: CLARO, dir: true }); y = 56;
+  };
   pdf.pagina();
-  // faixa de título
-  pdf.rect(0, 0, W, 78, TEAL);
-  pdf.texto(M, 46, "Pedido de cartazes", { sz: 24, neg: true, c: BR });
-  pdf.texto(W - M, 46, new Date(p.criado_em || Date.now()).toLocaleDateString("pt-PT"), { sz: 12, c: BR, dir: true });
-  y = 104;
-  // cliente
-  const cli = [p.morada, [p.contacto && "Contacto: " + p.contacto, p.telefone && "Tel.: " + p.telefone].filter(Boolean).join("   ·   "), p.email].filter(Boolean);
-  const hCli = 40 + cli.length * 15;
-  pdf.rect(M, y, CW, hCli, [245, 243, 255]); pdf.rect(M, y, 5, hCli, VIOL);
-  pdf.texto(M + 16, y + 17, "CLIENTE", { sz: 8.5, neg: true, c: VIOL });
-  pdf.texto(M + 16, y + 36, p.cliente, { sz: 15, neg: true });
-  cli.forEach((l, i) => pdf.texto(M + 16, y + 54 + i * 15, l, { sz: 10.5, c: [55, 65, 81] }));
-  y += hCli + 22;
-  // tabela
+  // ---- cabeçalho: papel timbrado da empresa (imagem a toda a largura) ----
+  const lh = W * window.LOGO_PDF.h / window.LOGO_PDF.w, HB = lh;
+  pdf.desenharImagem(0, 0, W, lh);
+  pdf.rect(0, HB, W, 3, BLUE);
+  // ---- título ----
+  y = HB + 46;
+  pdf.texto(M, y, "Pedido de cartazes", { sz: 21, neg: true, serif: true, c: BLUE });
+  pdf.texto(W - M, y, "Data: " + new Date(p.criado_em || Date.now()).toLocaleDateString("pt-PT"), { sz: 10.5, c: CINZA, dir: true });
+  pdf.rect(M, y + 9, 44, 3, BLUE); y += 30;
+  // ---- cliente: nome, morada, pessoa de contacto, contacto e email ----
+  const campos = [["Pessoa de contacto", cli.pessoa], ["Contacto", cli.tel], ["Email", cli.email]].filter((c) => c[1]);
+  const mor = cli.morada ? pdf.quebrar(cli.morada, CW - 40 - 56, 10, false) : [];
+  const nLin = Math.ceil(campos.length / 2), hCli = 40 + (mor.length ? mor.length * 13 + 2 : 0) + nLin * 15 + 10;
+  pdf.rect(M, y, CW, hCli, CLARO); pdf.rect(M, y, 5, hCli, BLUE);
+  pdf.texto(M + 18, y + 27, cli.nome, { sz: 14.5, neg: true, serif: true, c: NAVY });
+  let yy = y + 47;
+  if (mor.length) { pdf.texto(M + 18, yy, "Morada:", { sz: 9.5, neg: true, c: BLUE }); mor.forEach((t, k) => pdf.texto(M + 18 + 56, yy + k * 13, t, { sz: 10, c: NAVY })); yy += mor.length * 13 + 2; }
+  campos.forEach((c, i) => {
+    const x = M + 18 + (i % 2) * (CW / 2 - 4), ly = yy + Math.floor(i / 2) * 15;
+    pdf.texto(x, ly, c[0] + ":", { sz: 9.5, neg: true, c: BLUE });
+    pdf.texto(x + pdf.larg(c[0] + ":", 9.5, true) + 5, ly, String(c[1]), { sz: 10, c: NAVY });
+  });
+  y += hCli + 24;
+  // ---- tabela ----
   cabecalhoTabela();
   linhas.forEach((l, i) => {
-    const nl = pdf.quebrar(l.descricao || "", wArt, 10.5, false), h = Math.max(1, nl.length) * 13.5 + 10;
-    if (y + h > H - M - 40) { novaPagina(); cabecalhoTabela(); }
+    const art = [...pdf.quebrar(l.descricao || "", colW(1), 9, false).map((x) => [x, 9, NAVY]), ...(l.obs ? pdf.quebrar(l.obs, colW(1), 8, false).map((x) => [x, 8, CINZA2]) : [])];
+    const one = (x, sz = 9, c = NAVY) => [[x, sz, c]];
+    const cel = [[[l.referencia, 9.5, NAVY]], art, pdf.quebrar(l.cor || "—", colW(2), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]),
+      pdf.quebrar(l.composicao || "—", colW(3), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]), one(precoTxt(l)), one(String(l.cartazes), 10), one(l.metros ? numPT(l.metros, 2) + " m" : "—")];
+    const h = Math.max(...cel.map((c) => c.length)) * 12 + 11;
+    if (y + h > lim) { novaPagina(); cabecalhoTabela(); }
     if (i % 2 === 0) pdf.rect(M, y, CW, h, ZEBRA);
-    pdf.texto(col.ref, y + 15, l.referencia, { sz: 11, neg: true });
-    nl.forEach((t, k) => pdf.texto(col.art, y + 15 + k * 13.5, t, { sz: 10.5 }));
-    pdf.texto(col.cart, y + 15, String(l.cartazes), { sz: 11, neg: true, dir: true });
-    pdf.texto(col.met, y + 15, l.metros ? numPT(l.metros, 2) + " m" : "—", { sz: 11, dir: true, c: l.metros ? [17, 24, 39] : CINZA });
+    cel.forEach((ls, ci) => ls.forEach(([tx, sz, c], k) => pdf.texto(colX(ci), y + 15 + k * 12, tx, { sz, neg: ci === 0 || ci === 5, dir: dir[ci], c: tx === "—" ? CINZA : c })));
     pdf.linha(M, y + h, M + CW, y + h, [209, 213, 219], 0.4);
     y += h;
   });
   const nCart = linhas.reduce((s, l) => s + l.cartazes, 0), nMet = linhas.reduce((s, l) => s + (l.metros || 0), 0);
-  if (y + 30 > H - M - 40) { novaPagina(); }
-  pdf.rect(M, y, CW, 26, [204, 251, 241]);
-  pdf.texto(col.ref, y + 17, `Total · ${linhas.length} referência${linhas.length === 1 ? "" : "s"}`, { sz: 11, neg: true });
-  pdf.texto(col.cart, y + 17, String(nCart), { sz: 12, neg: true, dir: true });
-  pdf.texto(col.met, y + 17, nMet ? numPT(nMet, 2) + " m" : "—", { sz: 12, neg: true, dir: true });
-  y += 26 + 24;
+  if (y + 30 > lim) novaPagina();
+  pdf.rect(M, y, CW, 26, BLUE);
+  pdf.texto(colX(0), y + 17, `Total · ${linhas.length} referência${linhas.length === 1 ? "" : "s"}`, { sz: 10.5, neg: true, c: BR });
+  pdf.texto(colX(5), y + 17, String(nCart), { sz: 11, neg: true, c: BR, dir: true });
+  pdf.texto(colX(6), y + 17, nMet ? numPT(nMet, 2) + " m" : "—", { sz: 11, neg: true, c: BR, dir: true });
+  y += 26 + 18;
+  // ---- nota (cinzento) ----
+  if (y + 30 > lim) novaPagina();
+  pdf.rect(M, y, CW, 26, [243, 244, 246]); pdf.rect(M, y, 5, 26, [156, 163, 175]);
+  pdf.texto(M + 16, y + 17, "Nota:", { sz: 10.5, neg: true, c: CINZA2 });
+  pdf.texto(M + 16 + pdf.larg("Nota:", 10.5, true) + 6, y + 17, "Preços gerais de tabela a confirmar após consulta", { sz: 10.5, c: CINZA2 });
+  y += 26 + 16;
   if (p.notas) {
-    const nl = pdf.quebrar(p.notas, CW - 16, 10.5, false);
-    if (y + 30 + nl.length * 14 > H - M - 40) novaPagina();
-    pdf.texto(M, y, "Observações", { sz: 10, neg: true, c: TEAL }); y += 16;
-    nl.forEach((t) => { pdf.texto(M + 8, y, t, { sz: 10.5 }); y += 14; });
-    y += 14;
+    const nl = pdf.quebrar(p.notas, CW - 16, 10, false);
+    if (y + 30 + nl.length * 13 > lim) novaPagina();
+    pdf.texto(M, y, "Observações", { sz: 10, neg: true, c: BLUE }); y += 15;
+    nl.forEach((t) => { pdf.texto(M + 8, y, t, { sz: 10, c: NAVY }); y += 13; });
   }
-  const ass = assinatura().split("\n");
-  if (y + ass.length * 14 + 10 > H - M - 30) novaPagina();
-  y += 6; ass.forEach((t, i) => { pdf.texto(M, y + i * 14, t, { sz: 10.5, neg: i === 0 }); });
-  // rodapé em todas as páginas
-  const total = pdf.n();
+  // ---- rodapé em todas as páginas ----
+  const total = pdf.n(), pt = (t, x, dirx) => { /* texto simples Helvetica 8 cinza */
+    const px = dirx ? x - pdf.larg(t, 8) : x;
+    return `BT /F1 8 Tf 0.420 0.447 0.502 rg ${px.toFixed(2)} 26 Td (${t.replace(/[^\x20-\x7e\xa0-\xff]/g, "?").replace(/[\\()]/g, "\\$&")}) Tj ET`;
+  };
   for (let i = 0; i < total; i++) {
-    const nota = `Pedido registado por ${userEmail || "—"}`;
-    pdf.texto_(i).push(""); // garante que a página existe
-    const antes = pdf.texto_(i);
-    antes.push(`BT /F1 8.5 Tf 0.420 0.447 0.502 rg ${M} 28 Td (${nota.replace(/[^\x20-\x7e\xa0-\xff]/g, "?").replace(/[\\()]/g, "\\$&")}) Tj ET`);
-    const pg = `Página ${i + 1}/${total}`;
-    antes.push(`BT /F1 8.5 Tf 0.420 0.447 0.502 rg ${(W - M - pdf.larg(pg, 8.5)).toFixed(2)} 28 Td (${pg}) Tj ET`);
+    const o = pdf.ops_(i);
+    o.push(`0.063 0.243 0.384 RG 0.8 w ${M} 40 m ${W - M} 40 l S`);
+    o.push(pt(`${EMPRESA.nome} · ${EMPRESA.morada} · ${EMPRESA.email}`, M, false));
+    o.push(pt(`Página ${i + 1}/${total}`, W - M, true));
   }
   return pdf.ficheiro();
 }
@@ -1308,10 +1450,8 @@ $("#btnCarEmail").onclick = async () => {
   try {
     const p = await guardarCar(null, true); if (!p) return;
     const linhas = linhasOrdenadas(), nCart = linhas.reduce((s, l) => s + l.cartazes, 0);
-    const nome = (p.contacto || "").trim();
     const assunto = `Pedido de cartazes – ${p.cliente}`;
-    const mensagem = `${nome ? "Caro(a) " + nome + "," : "Exmos. Senhores,"}\n\nObrigado pela sua visita. Segue em anexo o pedido de cartazes que registámos ` +
-      `(${linhas.length} referência${linhas.length === 1 ? "" : "s"}, ${nCart} cartaz${nCart === 1 ? "" : "es"}). Estamos a preparar o envio.\n\nCom os melhores cumprimentos,\n${assinatura()}`;
+    const mensagem = "Exmos. Senhores,\nObrigado pela disponibilidade.\nSegue em anexo o pedido de cartazes.\nAssim que possível enviaremos o pedido.\nCom os melhores cumprimentos,\nDepartamento Comercial";
     const { data, error } = await db.functions.invoke("enviar-email-cartazes", {
       body: { pedido_id: p.id, copias: d.copias, assunto, mensagem, pdf_nome: nomePdf(p), pdf_base64: pdfBase64(pdfPedido(p, linhas)) },
     });
@@ -1372,12 +1512,12 @@ $("#btnExportCsv").onclick = () => {
 
 // stock de amostras para Excel: uma linha por referência
 $("#btnExportCsvAmo").onclick = () => {
-  const cab = ["Referência", "Descrição", "Composição", "Gramagem (g/m²)", "Largura (cm)", "Ligamento", "Acabamento", "Cores", "Preço",
-    "Unidade", "Stock (m)", "Stock mínimo (m)", "Localização", "Fornecedor", "Ativa", "Notas"];
+  const cab = ["Referência", "Descrição", "Composição", "Gramagem (g/m²)", "Largura (cm)", "Ligamento", "Acabamento", "Cor", "Preço",
+    "Unidade", "Stock (m)", "Stock mínimo (m)", "Localização", "Fornecedor", "Ativa", "Observações internas", "Observações para o cliente"];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const linhas = [cab.map(q).join(";")];
   [...amostras].sort(porRef).forEach((a) => linhas.push([a.referencia, a.descricao, a.composicao, a.gramagem, a.largura_cm, a.ligamento,
-    a.acabamento, a.cores, a.preco, "€/" + a.preco_unidade, stockDe(a), a.stock_minimo_m, a.localizacao, a.fornecedor, a.ativa ? "Sim" : "Não", a.notas]
+    a.acabamento, a.cores, a.preco, "€/" + a.preco_unidade, stockDe(a), a.stock_minimo_m, a.localizacao, a.fornecedor, a.ativa ? "Sim" : "Não", a.notas, a.obs_cliente]
     .map(q).join(";")));
   descarregar(`amostras_stock_${carimbo()}.csv`, "﻿" + linhas.join("\r\n"), "text/csv;charset=utf-8");
 };

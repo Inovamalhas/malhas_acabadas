@@ -240,7 +240,10 @@
       <label>Fornecedor / malharia <input name="fornecedor" form="formAmo"></label>
     </div>
     <label class="chk"><input type="checkbox" name="ativa" form="formAmo" checked> Amostra ativa</label>
-    <label>Notas <textarea name="notas" form="formAmo" rows="2"></textarea></label>
+    <label class="obs-int">🔒 Observações internas <small class="muted">(só aparecem para nós)</small>
+      <textarea name="notas" form="formAmo" rows="2"></textarea></label>
+    <label class="obs-cli">👁 Observações para o cliente <small class="muted">(aparecem no pedido de cartazes que o cliente recebe)</small>
+      <textarea name="obs_cliente" form="formAmo" rows="2"></textarea></label>
   </fieldset>
 
   <!-- PAINEL 2 – COMPOSIÇÃO E ACABAMENTO -->
@@ -251,8 +254,9 @@
       <label>Gramagem (g/m²) <input name="gramagem" form="formAmo" type="number" step="0.1" min="0"></label>
       <label>Largura (cm) <input name="largura_cm" form="formAmo" type="number" step="0.1" min="0"></label>
       <label>Ligamento / tipo de malha <input name="ligamento" form="formAmo" placeholder="jersey, interlock, felpa…"></label>
-      <label>Acabamento <input name="acabamento" form="formAmo"></label>
-      <label>Cores disponíveis <input name="cores" form="formAmo"></label>
+      <label class="larga">Acabamento <small class="muted">(código e observações)</small>
+        <textarea name="acabamento" form="formAmo" rows="3" placeholder="ex.: AC-12 · amaciado, sem calandragem…"></textarea></label>
+      <label>Cor <input name="cores" form="formAmo" placeholder="ex.: Cru / Azul"></label>
     </div>
   </fieldset>
 
@@ -359,6 +363,15 @@
       <label>Escolher da lista
         <select id="carCliSel"></select>
       </label>
+      <div class="car-foto">
+        <button type="button" class="btn small" id="btnCarFoto">📇 Foto do cartão de visita</button>
+        <input type="file" id="carFotoInput" accept="image/*" capture="environment" class="hidden">
+        <span id="carFotoBox" class="hidden"><img id="carFotoImg" alt="Cartão de visita" title="Ver maior">
+          <button type="button" class="btn ghost small" id="btnCarFotoRem" title="Remover foto">✕</button></span>
+        <span class="muted">Sem tempo? Tire a foto, guarde o rascunho e preencha os dados depois.</span>
+      </div>
+      <label id="carPessoaBox" class="hidden">Pessoa de contacto (da ficha do cliente)
+        <select id="carPessoaSel"></select></label>
       <div class="grid">
         <label>Nome * <input name="cliente" autocomplete="off"></label>
         <label>Pessoa de contacto <input name="contacto"></label>
@@ -381,7 +394,7 @@
       <div id="carLista" class="sel-lista hidden"></div>
       <div class="tabela-wrap">
         <table class="tab-linhas">
-          <thead><tr><th>Referência / artigo</th><th>Cartazes</th><th>Metros</th><th></th></tr></thead>
+          <thead><tr><th>Referência / artigo</th><th>Cor</th><th>Cartazes</th><th>Metros</th><th></th></tr></thead>
           <tbody id="carLinhas"></tbody>
         </table>
       </div>
@@ -417,6 +430,11 @@
   </form>
 </dialog>
 
+<dialog id="modalFoto">
+  <div class="modal-head"><h2>Cartão de visita</h2><button type="button" class="btn ghost" id="btnFecharFoto">✕</button></div>
+  <img id="fotoGrande" alt="Cartão de visita" style="max-width:100%">
+</dialog>
+
 <!-- CLIENTES -->
 <dialog id="modalClientes">
   <div class="modal-head">
@@ -437,13 +455,17 @@
     </div>
     <div class="grid">
       <label>Nome * <input name="nome" required></label>
-      <label>Pessoa de contacto <input name="pessoa_contacto"></label>
-      <label>Contacto (telefone) <input name="contacto"></label>
-      <label>Email <input name="email" type="email"></label>
+      <label>Contacto geral (telefone) <input name="contacto"></label>
+      <label>Email geral <input name="email" type="email"></label>
       <label>NIF <input name="nif"></label>
       <label class="larga">Morada <input name="morada"></label>
-      <label class="larga">Notas <textarea name="notas" rows="2"></textarea></label>
     </div>
+    <fieldset class="fs pessoas">
+      <legend>Pessoas de contacto</legend>
+      <div id="cliPessoas"></div>
+      <button type="button" class="btn small" id="btnCliAddPessoa">+ Adicionar pessoa</button>
+    </fieldset>
+    <label>Notas <textarea name="notas" rows="2"></textarea></label>
     <label class="chk"><input type="checkbox" name="ativo" checked> Cliente ativo</label>
     <p id="cliErro" class="erro"></p>
     <div class="modal-foot">
@@ -480,6 +502,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="logo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

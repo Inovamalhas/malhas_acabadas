@@ -15,6 +15,14 @@ Funciona no browser do PC e do telemóvel e pode ser instalada no ecrã inicial 
 
 ---
 
+## Novidades da v8 (sobre a v7)
+
+**Atualizar:** (1) SQL Editor do Supabase → correr `migracao_v7.sql`; (2) no GitHub, substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md` e **acrescentar `logo.js`** (e `migracao_v7.sql`). Não mexer no `config.js`. A função de email não mudou.
+
+- **PDF institucional do pedido de cartazes:** cabeçalho com o **papel timbrado da empresa** (imagem `logo.js`), nas cores da apresentação da empresa (azul-marinho, azul, terracota e cinza claro). Inclui o cliente com os dados da ficha de cliente (nome, morada, pessoa de contacto, contacto, email e NIF), a tabela **Referência · Artigo · Cor · Composição · Preço · N.º Cartazes · Metros**, os totais e a nota **"Preços gerais de tabela"**.
+- **Cor e preço nas linhas:** ao adicionar uma amostra, a cor (campo "Cores" da amostra) e o preço vêm da ficha; a cor pode ser ajustada em cada linha. O preço fica registado no pedido (não muda se a amostra for alterada depois).
+- **Texto do email** (fixo): "Exmos. Senhores, / Obrigado pela disponibilidade. / Segue em anexo o pedido de cartazes. / Assim que possível enviaremos o pedido. / Com os melhores cumprimentos, / Departamento Comercial".
+
 ## Novidades da v7 (sobre a v6)
 
 **Atualizar:** substituir `index.html`, `app.js`, `styles.css`, `sw.js` e `README.md` no GitHub (não mexer no `config.js`). **Não há SQL novo** se já correu `migracao_v5.sql` e `migracao_v6.sql` (se não correu, corra-os por esta ordem no SQL Editor). Para o envio por email é preciso instalar a função (ver abaixo).
@@ -39,7 +47,7 @@ O GitHub Pages não pode enviar emails em segurança, por isso o envio passa por
 5. Testar com um pedido para o seu próprio email. As respostas do cliente vão para o email de quem enviou (Reply-To).
 - Se aparecer **"Invalid JWT"**: na função, desligar *Verify JWT* (a própria função valida o login).
 - Erros do serviço (ex.: domínio não verificado) aparecem na janela do pedido; use então **⬇ PDF**.
-- O email por defeito da cópia pode ser mudado em `config.js` com `EMAIL_GERAL: "outro@inovamalhas.pt"` (opcional). A assinatura: `ASSINATURA: "O seu nome\nEmpresa"` (opcional).
+- O email por defeito da cópia pode ser mudado em `config.js` com `EMAIL_GERAL: "outro@inovamalhas.pt"` (opcional).
 
 ## Resumo da v6 – Etiquetas, clientes e pedidos de cartazes
 
@@ -102,3 +110,16 @@ Para mudar algo na app, editar o ficheiro no GitHub (lápis ✏️ → Commit). 
 - Projetos gratuitos do Supabase ficam em pausa após cerca de 1 semana sem utilização; é só retomar no painel. Para uso diário não é problema.
 - Neste momento qualquer utilizador com login vê e edita todas as encomendas. Se quiserem que o comercial só **veja** (sem editar), ou só veja as suas encomendas, ajusta-se nas regras (policies) do `schema.sql`.
 - Cópias de segurança: use o botão 💾 da app (sugestão: semanalmente) e guarde o ficheiro .json fora do Supabase. O plano gratuito do Supabase não inclui cópias automáticas descarregáveis.
+
+## Versão 9 – atualização
+
+**Passos (por esta ordem):**
+1. Supabase → SQL Editor → executar `migracao_v8.sql` (novos campos: contactos do cliente, observações da amostra, observação por linha, foto do cartão).
+2. Substituir no GitHub: `index.html`, `app.js`, `logo.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md`.
+3. Recarregar a app (cache `malhas-v10`).
+
+**Novidades**
+- PDF com o novo cabeçalho (inclui os certificados da imagem), sem o texto "Cliente", linhas/tabela no azul do papel timbrado, sem vermelhos, nota a cinzento: "Preços gerais de tabela a confirmar após consulta".
+- Ficha de cliente com várias pessoas de contacto (nome, função, telefone, email). No pedido escolhe-se a pessoa; o PDF mostra só nome do cliente, morada, pessoa, contacto e email.
+- Amostras: "Observações internas" (só nós) e "Observações para o cliente" (vão para o pedido/PDF, por linha editáveis); "Cores disponíveis" passou a "Cor"; Acabamento é uma caixa de texto livre.
+- 📇 Foto do cartão de visita no pedido: guarda-se um rascunho "Cliente por identificar" só com a foto e preenche-se depois (a foto fica guardada na base de dados, reduzida).
