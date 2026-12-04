@@ -308,3 +308,13 @@ label.obs-cli textarea{background:#eaf2f8;border-color:#103e62}
 .tab-linhas input.in-obs{width:100%;margin-top:.25rem;font-size:12px}
 .badge.prov{background:#fef3c7;color:#92400e;border-color:#fcd34d}
 dialog#modalFoto{width:min(900px,96vw)}
+
+/* ---------- v10: preço (verde) e stock (cinza); ficha técnica ---------- */
+.fs.amo-preco{--c:#16a34a}.fs.amo-stock{--c:#6b7280}
+.ficha-tec{font:12pt/1.4 Arial,sans-serif;color:#111}
+.ficha-tec h1{font-size:20pt;color:#103e62;margin:0 0 2mm;border-bottom:2px solid #103e62;padding-bottom:2mm}
+.ficha-tec .ft-sub{color:#555;margin:0 0 6mm}
+.ficha-tec h2{font-size:12pt;color:#fff;background:#103e62;padding:1mm 3mm;margin:6mm 0 0}
+.ficha-tec table{width:100%;border-collapse:collapse}
+.ficha-tec th{width:45mm;text-align:left;background:#f1f2f4;font-weight:bold;vertical-align:top}
+.ficha-tec th,.ficha-tec td{border:1px solid #cfd3d9;padding:1.5mm 3mm}

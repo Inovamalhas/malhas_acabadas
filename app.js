@@ -531,8 +531,8 @@ $("#listaAmo").addEventListener("click", (ev) => {
 /* ficha da amostra */
 const formAmo = $("#formAmo");
 const CAMPOS_AMO = ["referencia", "descricao", "composicao", "gramagem", "largura_cm", "ligamento", "acabamento", "cores",
-  "preco", "preco_unidade", "stock_minimo_m", "localizacao", "fornecedor", "notas", "obs_cliente"];
-const NUM_AMO = ["gramagem", "largura_cm", "preco", "stock_minimo_m"];
+  "preco", "preco_minimo", "preco_unidade", "stock_minimo_m", "localizacao", "fornecedor", "notas", "obs_cliente"];
+const NUM_AMO = ["gramagem", "largura_cm", "preco", "preco_minimo", "stock_minimo_m"];
 
 function abrirAmo(am) {
   amoAtual = am || null;
@@ -751,6 +751,18 @@ async function abrirEtq(ids = []) {
   desenharEtq();
 }
 $("#btnEtiquetas").onclick = () => abrirEtq([]);
+function fichaTecnicaHtml(am) {
+  const s = stockDe(am), eur = (v) => v == null ? "—" : `${numPT(v)} €/${am.preco_unidade}`;
+  const L = (k, v) => `<tr><th>${k}</th><td>${v == null || v === "" ? "—" : esc(String(v)).replace(/\n/g, "<br>")}</td></tr>`;
+  return `<div class="ficha-tec"><h1>Ficha técnica · ${esc(am.referencia)}</h1>
+    <p class="ft-sub">${esc(am.descricao)} · impressa em ${new Date().toLocaleDateString("pt-PT")}${am.ativa ? "" : " · amostra inativa"}</p>
+    <h2>Identificação</h2><table>${L("Referência", am.referencia)}${L("Artigo", am.descricao)}${L("Localização", am.localizacao)}${L("Fornecedor / malharia", am.fornecedor)}${L("Tipo de malha", am.ligamento)}</table>
+    <h2>Composição e acabamento</h2><table>${L("Composição", am.composicao)}${L("Gramagem", am.gramagem != null ? numPT(am.gramagem) + " g/m²" : null)}${L("Largura", am.largura_cm != null ? numPT(am.largura_cm) + " cm" : null)}${L("Acabamento", am.acabamento)}${L("Cor", am.cores)}</table>
+    <h2>Preço</h2><table>${L("Preço de tabela", eur(am.preco))}${L("Preço mínimo (interno)", eur(am.preco_minimo))}</table>
+    <h2>Stock</h2><table>${L("Stock atual", numPT(s) + " m")}${L("Stock mínimo", am.stock_minimo_m != null ? numPT(am.stock_minimo_m) + " m" : null)}</table>
+    <h2>Observações</h2><table>${L("Internas", am.notas)}${L("Para o cliente", am.obs_cliente)}</table></div>`;
+}
+$("#btnFichaAmo").onclick = () => { if (amoAtual) imprimirHtml(fichaTecnicaHtml(amoAtual), "@page{size:A4;margin:15mm}"); };
 $("#btnEtiquetaAmo").onclick = () => { if (amoAtual) abrirEtq([amoAtual.id]); };
 $("#btnFecharEtq").onclick = () => $("#modalEtiq").close();
 $("#etqPesq").addEventListener("input", desenharEtq);
@@ -1512,12 +1524,12 @@ $("#btnExportCsv").onclick = () => {
 
 // stock de amostras para Excel: uma linha por referência
 $("#btnExportCsvAmo").onclick = () => {
-  const cab = ["Referência", "Descrição", "Composição", "Gramagem (g/m²)", "Largura (cm)", "Ligamento", "Acabamento", "Cor", "Preço",
+  const cab = ["Referência", "Descrição", "Composição", "Gramagem (g/m²)", "Largura (cm)", "Ligamento", "Acabamento", "Cor", "Preço de tabela", "Preço mínimo",
     "Unidade", "Stock (m)", "Stock mínimo (m)", "Localização", "Fornecedor", "Ativa", "Observações internas", "Observações para o cliente"];
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const linhas = [cab.map(q).join(";")];
   [...amostras].sort(porRef).forEach((a) => linhas.push([a.referencia, a.descricao, a.composicao, a.gramagem, a.largura_cm, a.ligamento,
-    a.acabamento, a.cores, a.preco, "€/" + a.preco_unidade, stockDe(a), a.stock_minimo_m, a.localizacao, a.fornecedor, a.ativa ? "Sim" : "Não", a.notas, a.obs_cliente]
+    a.acabamento, a.cores, a.preco, a.preco_minimo, "€/" + a.preco_unidade, stockDe(a), a.stock_minimo_m, a.localizacao, a.fornecedor, a.ativa ? "Sim" : "Não", a.notas, a.obs_cliente]
     .map(q).join(";")));
   descarregar(`amostras_stock_${carimbo()}.csv`, "﻿" + linhas.join("\r\n"), "text/csv;charset=utf-8");
 };

@@ -123,3 +123,8 @@ Para mudar algo na app, editar o ficheiro no GitHub (lápis ✏️ → Commit). 
 - Ficha de cliente com várias pessoas de contacto (nome, função, telefone, email). No pedido escolhe-se a pessoa; o PDF mostra só nome do cliente, morada, pessoa, contacto e email.
 - Amostras: "Observações internas" (só nós) e "Observações para o cliente" (vão para o pedido/PDF, por linha editáveis); "Cores disponíveis" passou a "Cor"; Acabamento é uma caixa de texto livre.
 - 📇 Foto do cartão de visita no pedido: guarda-se um rascunho "Cliente por identificar" só com a foto e preenche-se depois (a foto fica guardada na base de dados, reduzida).
+
+## Versão 10 – atualização
+1. Supabase → SQL Editor → executar `migracao_v9.sql` (campo `preco_minimo`; antes devem estar feitas as anteriores, incl. a v8).
+2. Substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md`.
+- Amostra: **Preço de tabela** (vai para o pedido de cartazes) e **🔒 Preço mínimo** (só na ficha, nunca no pedido/PDF); painel Preço (verde) e painel Stock (cinza) separados; "Tipo de malha" no painel 1 a seguir ao fornecedor; botão **🖨 Ficha técnica** (A4, inclui dados internos, para arquivo).

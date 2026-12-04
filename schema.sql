@@ -281,3 +281,7 @@ alter table public.cartazes_itens add column if not exists obs text;     -- obse
 alter table public.cartazes_pedidos add column if not exists cartao_foto text;  -- foto do cartão de visita (imagem JPEG reduzida)
 
 notify pgrst, 'reload schema';
+
+-- v9: preço mínimo (interno) nas amostras. "preco" = preço de tabela (aparece no pedido de cartazes).
+alter table public.amostras add column if not exists preco_minimo numeric;
+notify pgrst, 'reload schema';
