@@ -137,3 +137,9 @@ Para mudar algo na app, editar o ficheiro no GitHub (lápis ✏️ → Commit). 
 - Pedido: duas caixas destacadas — 👁 Observações PARA O CLIENTE (azul) e 🔒 Observações INTERNAS (laranja tracejado).
 - Leitor de QR: som de confirmação (2 toques agudos) e mensagem verde "Cartaz adicionado ao pedido"; toque grave se já estava no pedido.
 - Etiquetas com o logótipo ao lado do QR (QR reduzido só 1,5 mm); PDF com o cabeçalho dentro das margens.
+
+## Versão 12 – atualização
+Substituir `index.html`? (não mudou) → substituir `app.js`, `styles.css`, `sw.js`, `README.md` e colar de novo a função `enviar-email-cartazes/index.ts` (Deploy). Não há migração SQL.
+- Etiqueta: logo no canto superior esquerdo, referência a seguir; QR volta ao tamanho total.
+- Pedido no telemóvel: cada linha passa a cartão (cor / cartazes / metros em 3 colunas) sem sair do ecrã.
+- Email interno: "Pedido feito por: <utilizador>" por cima das observações internas; caixa tracejada azul (#103E62) com largura máx. 600 px (cabe numa folha A4).

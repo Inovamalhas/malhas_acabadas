@@ -97,9 +97,13 @@ export async function handler(req: Request): Promise<Response> {
     // 3b) email interno (utilizador + cópias): o mesmo texto e PDF + observações internas
     let aviso: string | null = null;
     if (equipa.length) {
-      const textoInt = String(mensagem) + (obsInt ? `\n\n----------------------------------------\nOBSERVAÇÕES INTERNAS (não enviadas ao cliente):\n${obsInt}` : "");
-      const htmlInt = paraHtml(String(mensagem)) + (obsInt
-        ? `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;margin-top:8px;padding:10px 12px;border:2px dashed #c2410c;background:#fff7ed;color:#111827"><b>OBSERVAÇÕES INTERNAS</b> <i>(não enviadas ao cliente)</i><br>${esc(obsInt).replace(/\n/g, "<br>")}</div>` : "");
+      const nomeU = String(user?.user_metadata?.nome ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "").trim();
+      const quem = nomeU ? `${nomeU} (${user?.email ?? ""})` : String(user?.email ?? "utilizador desconhecido");
+      const textoInt = String(mensagem) + (obsInt ? `\n\n----------------------------------------\nOBSERVAÇÕES INTERNAS (não enviadas ao cliente)\nPedido feito por: ${quem}\n${obsInt}` : "");
+      // largura máx. 600 px (cabe numa folha A4 ao imprimir); tabela com borda tracejada azul da empresa
+      const caixaInt = obsInt
+        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">OBSERVAÇÕES INTERNAS</b> <i>(não enviadas ao cliente)</i><br><b>Pedido feito por:</b> ${esc(quem)}<br><br>${esc(obsInt).replace(/\n/g, "<br>")}</td></tr></table>` : "";
+      const htmlInt = `<div style="max-width:600px">${paraHtml(String(mensagem))}</div>` + caixaInt;
       const paraEquipa: Record<string, unknown> = {
         from, to: equipa, subject: `[Cópia interna] ${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,
       };
