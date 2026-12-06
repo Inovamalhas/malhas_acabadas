@@ -701,8 +701,8 @@ function celulaEtq(am, c) {
   const f1 = Math.min(16, Math.max(8, c.h * 0.26)), f2 = Math.min(9, Math.max(5.5, c.h * 0.19));
   const l = (rot, v, un = "") => (v === null || v === undefined || v === "" ? "" : `<div class="etq-linha"><b>${rot}</b> ${esc(numPT(v, 2))}${un}</div>`);
   return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt">
-    <div class="etq-txt"><div class="etq-cab">${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}<div class="etq-ref">${esc(am.referencia)}</div></div>
-      <div class="etq-desc">${esc(am.descricao || "")}</div>
+    <div class="etq-txt"><div class="etq-cab">${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}<div class="etq-cabtxt"><div class="etq-ref">${esc(am.referencia)}</div>
+        <div class="etq-desc">${esc(am.descricao || "")}</div></div></div>
       ${am.composicao ? `<div class="etq-linha etq-comp"><b>Composição:</b> ${esc(am.composicao)}</div>` : ""}
       ${l("Gramagem:", am.gramagem, " g/m²")}${l("Largura:", am.largura_cm, " cm")}</div>
     <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;

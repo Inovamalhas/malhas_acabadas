@@ -347,3 +347,10 @@ label.obs-int.obs-box textarea{background:#fff;border-color:#c2410c}
   .tab-linhas input,.tab-linhas input.in-cor{width:100%;box-sizing:border-box;font-size:16px}
   .tab-linhas .vazio-linhas{grid-column:1/-1}
 }
+.etq-cab{align-items:flex-start;margin-bottom:1mm}
+.etq-cabtxt{min-width:0;flex:1;display:flex;flex-direction:column;gap:.4mm}
+.etq-cab .etq-desc{-webkit-line-clamp:2}
+/* v14: caixas de observações alinhadas com os restantes campos */
+.obs-par{width:100%;min-width:0}
+.obs-box{box-sizing:border-box;width:100%;max-width:100%;min-width:0;display:block;font-size:inherit}
+.obs-box textarea{box-sizing:border-box;width:100%;max-width:100%;display:block;font-weight:400}
