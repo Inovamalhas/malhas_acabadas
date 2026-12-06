@@ -128,3 +128,12 @@ Para mudar algo na app, editar o ficheiro no GitHub (lápis ✏️ → Commit). 
 1. Supabase → SQL Editor → executar `migracao_v9.sql` (campo `preco_minimo`; antes devem estar feitas as anteriores, incl. a v8).
 2. Substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md`.
 - Amostra: **Preço de tabela** (vai para o pedido de cartazes) e **🔒 Preço mínimo** (só na ficha, nunca no pedido/PDF); painel Preço (verde) e painel Stock (cinza) separados; "Tipo de malha" no painel 1 a seguir ao fornecedor; botão **🖨 Ficha técnica** (A4, inclui dados internos, para arquivo).
+
+## Versão 11 – atualização
+1. Supabase → SQL Editor → executar `migracao_v10.sql` (campo `obs_internas`).
+2. Supabase → Edge Functions → `enviar-email-cartazes` → colar o novo `supabase/functions/enviar-email-cartazes/index.ts` e fazer Deploy.
+3. Substituir no GitHub: `index.html`, `app.js`, `logo.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md`.
+- Envio: o **cliente** recebe um email só para ele (texto exato, PDF, sem observações internas). A **equipa** (utilizador + geral@ + davide.rocha@, editável) recebe um segundo email "[Cópia interna]" com o mesmo PDF e as observações internas no corpo.
+- Pedido: duas caixas destacadas — 👁 Observações PARA O CLIENTE (azul) e 🔒 Observações INTERNAS (laranja tracejado).
+- Leitor de QR: som de confirmação (2 toques agudos) e mensagem verde "Cartaz adicionado ao pedido"; toque grave se já estava no pedido.
+- Etiquetas com o logótipo ao lado do QR (QR reduzido só 1,5 mm); PDF com o cabeçalho dentro das margens.

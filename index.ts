@@ -1,7 +1,7 @@
 // Função do Supabase: envia o pedido de cartazes (PDF em anexo).
 // - Só aceita pedidos de utilizadores com sessão válida (login na app).
-// - O destinatário principal (cliente) é lido da base de dados; o utilizador que envia recebe sempre cópia
-//   (email da sessão) e podem ir cópias extra (ex.: geral@inovamalhas.pt), validadas e limitadas a 6.
+// - O cliente (lido da base de dados) recebe um email só para ele, sem observações internas.
+//   O utilizador que envia + cópias extra (validadas, máx. 6) recebem um segundo email, igual + observações internas.
 // - Envia através do Resend (https://resend.com). Segredos configurados no Supabase:
 //     RESEND_API_KEY  (obrigatório)  chave API do Resend
 //     EMAIL_FROM      (obrigatório)  ex.: Inova Malhas <comercial@inovamalhas.pt>  (domínio verificado no Resend)
@@ -41,7 +41,7 @@ export async function handler(req: Request): Promise<Response> {
     if (!u.ok) return json({ erro: "Sessão inválida. Volte a entrar na app." }, 401);
     const user = await u.json();
 
-    const { pedido_id, assunto, mensagem, copias, pdf_base64, pdf_nome } = await req.json();
+    const { pedido_id, assunto, mensagem, copias, pdf_base64, pdf_nome, obs_internas } = await req.json();
     if (!UUID.test(String(pedido_id))) return json({ erro: "Pedido inválido." }, 400);
     if (!assunto || !mensagem || String(mensagem).length > 8000 || String(assunto).length > 200) {
       return json({ erro: "Assunto ou mensagem em falta (ou demasiado longos)." }, 400);
@@ -50,6 +50,8 @@ export async function handler(req: Request): Promise<Response> {
     const b64 = String(pdf_base64 ?? "");
     if (!b64 || b64.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return json({ erro: "PDF em falta ou inválido." }, 400);
     const nomePdf = String(pdf_nome ?? "pedido-cartazes.pdf").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "pedido-cartazes.pdf";
+    const obsInt = String(obs_internas ?? "").trim();
+    if (obsInt.length > 4000) return json({ erro: "Observações internas demasiado longas." }, 400);
     const extra = Array.isArray(copias) ? copias.map((e) => String(e).trim()).filter(Boolean) : [];
     if (extra.length > 6 || extra.some((e) => !EMAIL.test(e))) return json({ erro: "Emails de cópia inválidos (máximo 6)." }, 400);
 
@@ -71,24 +73,39 @@ export async function handler(req: Request): Promise<Response> {
     if (!key || !from) return json({ erro: "Envio de email não configurado (faltam RESEND_API_KEY / EMAIL_FROM no Supabase)." }, 500);
     const bcc = Deno.env.get("EMAIL_BCC");
     const minusc = (s: string) => s.toLowerCase();
-    const cc = [...new Set([user?.email, ...extra].filter((e): e is string => !!e && EMAIL.test(e)).map(minusc))]
+    const equipa = [...new Set([user?.email, ...extra].filter((e): e is string => !!e && EMAIL.test(e)).map(minusc))]
       .filter((e) => e !== minusc(destino));
-    const corpo: Record<string, unknown> = {
-      from, to: [destino], subject: String(assunto), text: String(mensagem), html: paraHtml(String(mensagem)),
-      attachments: [{ filename: nomePdf, content: b64 }],
+    const enviar = (corpo: Record<string, unknown>) =>
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify(corpo),
+      });
+    const anexos = [{ filename: nomePdf, content: b64 }];
+    // 3a) email ao cliente: SÓ o cliente, texto exato, sem observações internas
+    const paraCliente: Record<string, unknown> = {
+      from, to: [destino], subject: String(assunto), text: String(mensagem), html: paraHtml(String(mensagem)), attachments: anexos,
     };
-    if (cc.length) corpo.cc = cc;
-    if (user?.email) corpo.reply_to = user.email;
-    if (bcc) corpo.bcc = [bcc];
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify(corpo),
-    });
+    if (user?.email) paraCliente.reply_to = user.email;
+    if (bcc) paraCliente.bcc = [bcc];
+    const res = await enviar(paraCliente);
     if (!res.ok) {
       const detalhe = await res.text();
       await rest(`cartazes_pedidos?id=eq.${pedido_id}`, { method: "PATCH", body: JSON.stringify({ email_erro: detalhe.slice(0, 500) }) });
       return json({ erro: "O serviço de email recusou o envio: " + detalhe.slice(0, 300) }, 502);
+    }
+    // 3b) email interno (utilizador + cópias): o mesmo texto e PDF + observações internas
+    let aviso: string | null = null;
+    if (equipa.length) {
+      const textoInt = String(mensagem) + (obsInt ? `\n\n----------------------------------------\nOBSERVAÇÕES INTERNAS (não enviadas ao cliente):\n${obsInt}` : "");
+      const htmlInt = paraHtml(String(mensagem)) + (obsInt
+        ? `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;margin-top:8px;padding:10px 12px;border:2px dashed #c2410c;background:#fff7ed;color:#111827"><b>OBSERVAÇÕES INTERNAS</b> <i>(não enviadas ao cliente)</i><br>${esc(obsInt).replace(/\n/g, "<br>")}</div>` : "");
+      const paraEquipa: Record<string, unknown> = {
+        from, to: equipa, subject: `[Cópia interna] ${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,
+      };
+      if (user?.email) paraEquipa.reply_to = user.email;
+      const r2 = await enviar(paraEquipa);
+      if (!r2.ok) aviso = "o email ao cliente foi enviado, mas a cópia interna falhou: " + (await r2.text()).slice(0, 200);
     }
 
     // 4) registar o envio
@@ -98,7 +115,7 @@ export async function handler(req: Request): Promise<Response> {
     });
     // um rascunho passa a "confirmado" ao ser enviado ao cliente (não mexe em pedidos já confirmados/enviados)
     await rest(`cartazes_pedidos?id=eq.${pedido_id}&estado=eq.rascunho`, { method: "PATCH", body: JSON.stringify({ estado: "a_preparar" }) });
-    return json({ ok: true, para: destino, copia: cc });
+    return json({ ok: true, para: destino, copia: equipa, aviso });
   } catch (e) {
     return json({ erro: "Erro inesperado: " + (e instanceof Error ? e.message : String(e)) }, 500);
   }

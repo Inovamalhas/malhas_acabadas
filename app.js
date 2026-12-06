@@ -697,7 +697,7 @@ function lerCfgEtq() {
 
 // referência, artigo, acabamento, largura, gramagem + QR
 function celulaEtq(am, c) {
-  const qr = Math.max(10, Math.min(c.h - 4, c.w * 0.42));
+  const qr = Math.max(10, Math.min(c.h - 4, c.w * 0.42) - 1.5); // −1,5 mm para dar lugar ao logótipo (mantém-se legível)
   const f1 = Math.min(16, Math.max(8, c.h * 0.26)), f2 = Math.min(9, Math.max(5.5, c.h * 0.19));
   const l = (rot, v, un = "") => (v === null || v === undefined || v === "" ? "" : `<div class="etq-linha"><b>${rot}</b> ${esc(numPT(v, 2))}${un}</div>`);
   return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt">
@@ -705,6 +705,7 @@ function celulaEtq(am, c) {
       <div class="etq-desc">${esc(am.descricao || "")}</div>
       ${am.composicao ? `<div class="etq-linha etq-comp"><b>Composição:</b> ${esc(am.composicao)}</div>` : ""}
       ${l("Gramagem:", am.gramagem, " g/m²")}${l("Largura:", am.largura_cm, " cm")}</div>
+    ${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}
     <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;
 }
 function paginasEtq(c) {
@@ -752,7 +753,7 @@ async function abrirEtq(ids = []) {
 }
 $("#btnEtiquetas").onclick = () => abrirEtq([]);
 function fichaTecnicaHtml(am) {
-  const s = stockDe(am), eur = (v) => v == null ? "—" : `${numPT(v)} €/${am.preco_unidade}`;
+  const s = stockDe(am), eur = (v) => v == null ? "—" : `${Number(v).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/${am.preco_unidade}`;
   const L = (k, v) => `<tr><th>${k}</th><td>${v == null || v === "" ? "—" : esc(String(v)).replace(/\n/g, "<br>")}</td></tr>`;
   return `<div class="ficha-tec"><h1>Ficha técnica · ${esc(am.referencia)}</h1>
     <p class="ft-sub">${esc(am.descricao)} · impressa em ${new Date().toLocaleDateString("pt-PT")}${am.ativa ? "" : " · amostra inativa"}</p>
@@ -808,6 +809,19 @@ function pararCamera() {
 $("#modalScan").addEventListener("close", pararCamera);
 $("#btnFecharScan").onclick = () => $("#modalScan").close();
 
+let audioCtx = null;
+function prepararSom() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch { audioCtx = null; } }
+function bip(tipo) { // "ok": dois toques agudos · "aviso": um toque grave (já estava / erro)
+  if (!audioCtx) return;
+  const notas = tipo === "ok" ? [[880, 0, 0.11], [1320, 0.13, 0.16]] : [[260, 0, 0.28]];
+  notas.forEach(([f, ini, dur]) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + ini;
+    o.type = tipo === "ok" ? "sine" : "square"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  });
+  window.__bips = (window.__bips || []).concat(tipo);
+}
 function resultadoScan(id) {
   navigator.vibrate?.(60);
   if (!scanContinuo) { $("#modalScan").close(); scanCb && scanCb(id); return; }
@@ -818,7 +832,7 @@ function resultadoScan(id) {
 }
 
 async function abrirScanner(cb, continuo = false) {
-  scanCb = cb; scanContinuo = continuo; scanUltimo = { id: "", t: 0 };
+  prepararSom(); scanCb = cb; scanContinuo = continuo; scanUltimo = { id: "", t: 0 };
   $("#scanErro").textContent = ""; $("#scanUltimo").textContent = ""; $("#scanRef").value = "";
   if (!$("#modalScan").open) $("#modalScan").showModal();
   try { await garantirLib("jsQR"); } catch (e) { $("#scanErro").textContent = e.message; return; }
@@ -965,7 +979,7 @@ const formCar = $("#formCar");
 let carAtual = null, carSel = new Map(), carCliId = null, avisouV5 = false;
 
 async function carregarPedidos() {
-  const { data, error } = await db.from("cartazes_pedidos").select("id,cliente_id,provisorio,cliente,email,contacto,telefone,morada,assunto,mensagem,notas,estado,email_enviado_em,email_erro,criado_em,atualizado_em, cartazes_itens(*)").order("criado_em", { ascending: false });
+  const { data, error } = await db.from("cartazes_pedidos").select("id,cliente_id,provisorio,cliente,email,contacto,telefone,morada,assunto,mensagem,notas,obs_internas,estado,email_enviado_em,email_erro,criado_em,atualizado_em, cartazes_itens(*)").order("criado_em", { ascending: false });
   if (error) {
     pedidos = [];
     if (!avisouV5) { avisouV5 = true; toast("Cartazes: " + error.message + " (já correu o migracao_v6.sql?)"); }
@@ -1119,9 +1133,11 @@ $("#carLista").addEventListener("click", (ev) => {
 });
 $("#btnCarScan").onclick = () => abrirScanner((id) => { // leitura contínua: cada QR acrescenta uma linha
   const am = amostras.find((x) => x.id === id);
-  if (!am || !am.ativa) { $("#scanErro").textContent = "Amostra não encontrada ou inativa."; return; }
-  if (!adicionarAmostra(am)) { $("#scanUltimo").textContent = `${am.referencia} já está no pedido.`; return; }
-  $("#scanUltimo").textContent = `✓ ${am.referencia} – ${am.descricao} adicionada (${carSel.size} no pedido)`;
+  const msg = (t, ok) => { const e = $("#scanUltimo"); e.textContent = t; e.classList.toggle("aviso", !ok); e.classList.remove("flash"); void e.offsetWidth; e.classList.add("flash"); };
+  if (!am || !am.ativa) { bip("aviso"); $("#scanErro").textContent = "Amostra não encontrada ou inativa."; return; }
+  if (!adicionarAmostra(am)) { bip("aviso"); msg(`${am.referencia} já está no pedido.`, false); return; }
+  bip("ok"); $("#scanErro").textContent = "";
+  msg(`✓ Cartaz adicionado ao pedido: ${am.referencia} – ${am.descricao} (${carSel.size} no pedido)`, true);
 }, true);
 
 /* -- foto do cartão de visita (para preencher os dados mais tarde) -- */
@@ -1172,7 +1188,7 @@ function abrirCar(p) {
   if (p) {
     CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = p[k] ?? "");
     if (p.cliente === SEM_NOME) formCar.cliente.value = ""; // cliente ainda por identificar (só há a foto do cartão)
-    formCar.estado.value = p.estado; formCar.notas.value = p.notas ?? "";
+    formCar.estado.value = p.estado; formCar.notas.value = p.notas ?? ""; formCar.obs_internas.value = p.obs_internas ?? "";
     if (p.cliente_id && clientes.some((c) => c.id === p.cliente_id)) {
       $("#carCliSel").value = p.cliente_id; modoCliente("lista");
       preencherPessoas(clientes.find((c) => c.id === p.cliente_id), p.contacto, false);
@@ -1200,7 +1216,7 @@ async function guardarCar(estado, exigeLinhas) {
   $("#carErro").textContent = "";
   const dados = { cliente_id: carCliId, provisorio: !carCliId, cliente: nome, contacto: f.contacto.value.trim() || null,
     telefone: f.telefone.value.trim() || null, email: email || null, morada: f.morada.value.trim() || null,
-    notas: f.notas.value.trim() || null, estado: estado || f.estado.value };
+    notas: f.notas.value.trim() || null, obs_internas: f.obs_internas.value.trim() || null, estado: estado || f.estado.value };
   if (carFotoMudou || !carAtual) dados.cartao_foto = carFoto; // só envia a foto quando é nova/alterada
   const q = carAtual ? db.from("cartazes_pedidos").update(dados).eq("id", carAtual.id).select().single()
                      : db.from("cartazes_pedidos").insert(dados).select().single();
@@ -1346,11 +1362,11 @@ function pdfPedido(p, linhas) {
   };
   pdf.pagina();
   // ---- cabeçalho: papel timbrado da empresa (imagem a toda a largura) ----
-  const lh = W * window.LOGO_PDF.h / window.LOGO_PDF.w, HB = lh;
-  pdf.desenharImagem(0, 0, W, lh);
-  pdf.rect(0, HB, W, 3, BLUE);
+  const lh = CW * window.LOGO_PDF.h / window.LOGO_PDF.w, HB = M + lh; // cabeçalho dentro das margens
+  pdf.desenharImagem(M, M, CW, lh);
+  pdf.rect(M, HB, CW, 3, BLUE);
   // ---- título ----
-  y = HB + 46;
+  y = HB + 40;
   pdf.texto(M, y, "Pedido de cartazes", { sz: 21, neg: true, serif: true, c: BLUE });
   pdf.texto(W - M, y, "Data: " + new Date(p.criado_em || Date.now()).toLocaleDateString("pt-PT"), { sz: 10.5, c: CINZA, dir: true });
   pdf.rect(M, y + 9, 44, 3, BLUE); y += 30;
@@ -1427,10 +1443,11 @@ $("#btnCarPdf").onclick = async () => {
 
 /* -- envio por email com o PDF em anexo (função do Supabase + Resend) -- */
 const EMAIL_RE = /^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/;
-const COPIAS_KEY = "malhas_copias_email";
+const COPIAS_KEY = "malhas_copias_email_v2";
+const COPIAS_BASE = "geral@inovamalhas.pt, davide.rocha@inovamalhas.pt";
 const copiasPadrao = () => {
   try { const v = localStorage.getItem(COPIAS_KEY); if (v !== null) return v; } catch { /* ignora */ }
-  return (window.APP_CONFIG && window.APP_CONFIG.EMAIL_GERAL) || "geral@inovamalhas.pt";
+  return COPIAS_BASE;
 };
 function destinosEmail() { // cliente (para), utilizador + cópias (cc)
   const cliente = formCar.email.value.trim().toLowerCase();
@@ -1441,7 +1458,7 @@ function destinosEmail() { // cliente (para), utilizador + cópias (cc)
 }
 function mostrarDestinos() {
   const d = destinosEmail();
-  $("#carDestinos").innerHTML = `Para: <b>${esc(d.cliente || "— (falta o email do cliente)")}</b> · Cópia: <b>${esc([d.eu, ...d.copias].filter(Boolean).join(", ") || "—")}</b>`;
+  $("#carDestinos").innerHTML = `Cliente: <b>${esc(d.cliente || "— (falta o email do cliente)")}</b><br>Equipa (recebe também as observações internas): <b>${esc([d.eu, ...d.copias].filter(Boolean).join(", ") || "—")}</b>`;
 }
 ["input", "change"].forEach((ev) => { $("#carCopias").addEventListener(ev, mostrarDestinos); formCar.email.addEventListener(ev, mostrarDestinos); });
 $("#carCliSel").addEventListener("change", mostrarDestinos);
@@ -1457,19 +1474,19 @@ $("#btnCarEmail").onclick = async () => {
   const d = destinosEmail();
   if (!d.cliente) return erro("Indique o email do cliente para poder enviar o pedido.");
   if (d.invalidos.length) return erro("Email inválido nas cópias: " + d.invalidos.join(", "));
-  if (!confirm(`Enviar o pedido de cartazes em PDF para:\n\n• ${d.cliente} (cliente)\n• ${[d.eu, ...d.copias].filter(Boolean).join("\n• ")} (cópia)`)) return;
+  if (!confirm(`Enviar o pedido de cartazes em PDF para:\n\n• ${d.cliente} (cliente)\n• ${[d.eu, ...d.copias].filter(Boolean).join("\n• ")} (equipa – com observações internas)`)) return;
   btn.disabled = true; btn.textContent = "A enviar…";
   try {
     const p = await guardarCar(null, true); if (!p) return;
     const linhas = linhasOrdenadas(), nCart = linhas.reduce((s, l) => s + l.cartazes, 0);
     const assunto = `Pedido de cartazes – ${p.cliente}`;
-    const mensagem = "Exmos. Senhores,\nObrigado pela disponibilidade.\nSegue em anexo o pedido de cartazes.\nAssim que possível enviaremos o pedido.\nCom os melhores cumprimentos,\nDepartamento Comercial";
+    const mensagem = "Exmos. Senhores,\n\nObrigado pela disponibilidade.\n\nSegue em anexo o pedido de cartazes.\n\nAssim que possível enviaremos o pedido.\n\nCom os melhores cumprimentos,\nDepartamento Comercial";
     const { data, error } = await db.functions.invoke("enviar-email-cartazes", {
-      body: { pedido_id: p.id, copias: d.copias, assunto, mensagem, pdf_nome: nomePdf(p), pdf_base64: pdfBase64(pdfPedido(p, linhas)) },
+      body: { pedido_id: p.id, copias: d.copias, obs_internas: p.obs_internas || "", assunto, mensagem, pdf_nome: nomePdf(p), pdf_base64: pdfBase64(pdfPedido(p, linhas)) },
     });
     if (error || !data || !data.ok) { erro((error ? await erroFuncao(error) : (data && data.erro) || "Falha no envio.") + " Pode usar “⬇ PDF” e enviar manualmente."); return; }
     try { localStorage.setItem(COPIAS_KEY, $("#carCopias").value.trim()); } catch { /* ignora */ }
-    toast("Pedido enviado por email"); $("#modalCar").close(); await carregar();
+    toast(data.aviso ? "Enviado ao cliente. Atenção: " + data.aviso : "Pedido enviado por email"); $("#modalCar").close(); await carregar();
   } finally { btn.disabled = false; btn.textContent = "✉ Enviar por email"; }
 };
 
