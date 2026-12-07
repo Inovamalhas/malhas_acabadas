@@ -151,3 +151,6 @@ Substituir `index.html`? (não mudou) → substituir `app.js`, `styles.css`, `sw
 - 💼 Comerciais: lista (botão nas Encomendas e nos Pedidos de cartazes); cada cliente tem o seu comercial.
 - Encomendas: mostram nome da encomenda, comercial (o da encomenda, ou o do cliente se não houver) e referência(s) da amostra; filtro por comercial.
 - Pedidos de cartazes: campo Comercial (sugerido pelo cliente), visível e filtrável na lista; aparece no email interno antes do "Pedido feito por".
+
+## Versão 14 – Etiquetas 14 por folha
+Folha A4 com 14 etiquetas (2 × 7, 105 × 42,4 mm) sem margem; tamanhos de letra, logo e QR ajustados. Substituir `index.html`, `app.js`, `styles.css`, `sw.js`. Ao imprimir: escala 100 % (sem "ajustar à página") e margens "nenhuma".

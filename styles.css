@@ -322,7 +322,7 @@ dialog#modalFoto{width:min(900px,96vw)}
 /* ---------- v11 ---------- */
 .etq{position:relative}
 .etq-cab{display:flex;align-items:center;gap:1.8mm;margin-bottom:.6mm}
-.etq-logo{height:8.5mm;width:auto;display:block;flex:none}
+.etq-logo{height:var(--logo,8.5mm);width:auto;display:block;flex:none}
 .etq-cab .etq-ref{min-width:0}
 .obs-par{display:grid;gap:.6rem;margin:.6rem 0}
 .obs-box{border:2px solid var(--c);border-radius:10px;padding:.5rem .7rem;font-weight:700}
@@ -360,3 +360,6 @@ label.obs-int.obs-box textarea{background:#fff;border-color:#c2410c}
 .enc-nome{font-weight:600;color:#103e62;margin:.1rem 0}
 .enc-amo{color:#374151}
 .com-box{margin-top:.5rem}
+
+.etq-cab{gap:2.5mm}
+.etq-txt{gap:1mm}

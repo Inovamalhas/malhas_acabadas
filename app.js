@@ -683,14 +683,14 @@ function qrSvg(texto) {
 }
 
 /* ---------- Etiquetas ---------- */
-const ETQ_KEY = "malhas_etiquetas";
+const ETQ_KEY = "malhas_etiquetas_v2"; // v2: folha de 14 (2 × 7) sem margem
 let etqSel = new Map(); // id da amostra -> nº de cópias
 const ETQ_CAMPOS = ["etqCols", "etqRows", "etqMargem", "etqSaltar"];
 
-// Folha A4 autocolante: por defeito 3 × 8 = 24 etiquetas iguais
+// Folha A4 autocolante: por defeito 2 × 7 = 14 etiquetas iguais (105 × 42,4 mm), sem margem
 function cfgEtq() {
   const n = (id, def, min, max) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Math.min(max, Math.max(min, isNaN(v) ? def : v)); };
-  const c = { cols: Math.round(n("#etqCols", 3, 1, 8)), rows: Math.round(n("#etqRows", 8, 1, 20)), margem: n("#etqMargem", 5, 0, 30) };
+  const c = { cols: Math.round(n("#etqCols", 2, 1, 8)), rows: Math.round(n("#etqRows", 7, 1, 20)), margem: n("#etqMargem", 0, 0, 30) };
   c.w = (210 - 2 * c.margem) / c.cols; c.h = (297 - 2 * c.margem) / c.rows;
   c.saltar = Math.min(Math.round(n("#etqSaltar", 0, 0, 200)), c.cols * c.rows - 1);
   c.porFolha = c.cols * c.rows;
@@ -711,10 +711,11 @@ function lerCfgEtq() {
 
 // referência, artigo, acabamento, largura, gramagem + QR
 function celulaEtq(am, c) {
-  const qr = Math.max(10, Math.min(c.h - 4, c.w * 0.42)); // QR em tamanho total
-  const f1 = Math.min(16, Math.max(8, c.h * 0.26)), f2 = Math.min(9, Math.max(5.5, c.h * 0.19));
+  const pad = Math.min(3, Math.max(1.5, c.h * 0.07)); // folha sem margem: folga interior para o corte/desvio da impressora
+  const qr = Math.max(10, Math.min(c.h - 2 * pad, c.w * 0.42)); // QR o maior possível
+  const f1 = Math.min(20, Math.max(8, c.h * 0.36)), f2 = Math.min(11, Math.max(5.5, c.h * 0.235)), logo = Math.min(13, Math.max(8.5, c.h * 0.24));
   const l = (rot, v, un = "") => (v === null || v === undefined || v === "" ? "" : `<div class="etq-linha"><b>${rot}</b> ${esc(numPT(v, 2))}${un}</div>`);
-  return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt">
+  return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;padding:${pad}mm ${pad + 0.5}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt;--logo:${logo}mm">
     <div class="etq-txt"><div class="etq-cab">${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}<div class="etq-cabtxt"><div class="etq-ref">${esc(am.referencia)}</div>
         <div class="etq-desc">${esc(am.descricao || "")}</div></div></div>
       ${am.composicao ? `<div class="etq-linha etq-comp"><b>Composição:</b> ${esc(am.composicao)}</div>` : ""}
@@ -806,7 +807,7 @@ function imprimirHtml(html, css) {
 }
 function imprimirEtq() {
   const pags = paginasEtq(cfgEtq());
-  if (pags.length) imprimirHtml(pags.join(""), `@page{size:A4;margin:0}.pagina.a4{width:210mm;height:296mm}`);
+  if (pags.length) imprimirHtml(pags.join(""), `@page{size:A4;margin:0}.pagina.a4{width:210mm;height:296.8mm}`);
 }
 $("#btnImprimirEtq").onclick = imprimirEtq;
 window.addEventListener("afterprint", () => { $("#areaImpressao").innerHTML = ""; $("#estiloImpressao").textContent = ""; });
