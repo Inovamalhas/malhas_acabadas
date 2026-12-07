@@ -41,7 +41,7 @@ export async function handler(req: Request): Promise<Response> {
     if (!u.ok) return json({ erro: "Sessão inválida. Volte a entrar na app." }, 401);
     const user = await u.json();
 
-    const { pedido_id, assunto, mensagem, copias, pdf_base64, pdf_nome, obs_internas } = await req.json();
+    const { pedido_id, assunto, mensagem, copias, pdf_base64, pdf_nome, obs_internas, comercial } = await req.json();
     if (!UUID.test(String(pedido_id))) return json({ erro: "Pedido inválido." }, 400);
     if (!assunto || !mensagem || String(mensagem).length > 8000 || String(assunto).length > 200) {
       return json({ erro: "Assunto ou mensagem em falta (ou demasiado longos)." }, 400);
@@ -51,6 +51,7 @@ export async function handler(req: Request): Promise<Response> {
     if (!b64 || b64.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return json({ erro: "PDF em falta ou inválido." }, 400);
     const nomePdf = String(pdf_nome ?? "pedido-cartazes.pdf").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "pedido-cartazes.pdf";
     const obsInt = String(obs_internas ?? "").trim();
+    const com = String(comercial ?? "").trim().slice(0, 120);
     if (obsInt.length > 4000) return json({ erro: "Observações internas demasiado longas." }, 400);
     const extra = Array.isArray(copias) ? copias.map((e) => String(e).trim()).filter(Boolean) : [];
     if (extra.length > 6 || extra.some((e) => !EMAIL.test(e))) return json({ erro: "Emails de cópia inválidos (máximo 6)." }, 400);
@@ -99,10 +100,10 @@ export async function handler(req: Request): Promise<Response> {
     if (equipa.length) {
       const nomeU = String(user?.user_metadata?.nome ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "").trim();
       const quem = nomeU ? `${nomeU} (${user?.email ?? ""})` : String(user?.email ?? "utilizador desconhecido");
-      const textoInt = String(mensagem) + (obsInt ? `\n\n----------------------------------------\nOBSERVAÇÕES INTERNAS (não enviadas ao cliente)\nPedido feito por: ${quem}\n${obsInt}` : "");
+      const textoInt = String(mensagem) + ((obsInt || com) ? `\n\n----------------------------------------\nOBSERVAÇÕES INTERNAS (não enviadas ao cliente)\n${com ? `Comercial: ${com}\n` : ""}Pedido feito por: ${quem}${obsInt ? `\n${obsInt}` : ""}` : "");
       // largura máx. 600 px (cabe numa folha A4 ao imprimir); tabela com borda tracejada azul da empresa
-      const caixaInt = obsInt
-        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">OBSERVAÇÕES INTERNAS</b> <i>(não enviadas ao cliente)</i><br><b>Pedido feito por:</b> ${esc(quem)}<br><br>${esc(obsInt).replace(/\n/g, "<br>")}</td></tr></table>` : "";
+      const caixaInt = (obsInt || com)
+        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">OBSERVAÇÕES INTERNAS</b> <i>(não enviadas ao cliente)</i><br>${com ? `<b>Comercial:</b> ${esc(com)}<br>` : ""}<b>Pedido feito por:</b> ${esc(quem)}${obsInt ? `<br><br>${esc(obsInt).replace(/\n/g, "<br>")}` : ""}</td></tr></table>` : "";
       const htmlInt = `<div style="max-width:600px">${paraHtml(String(mensagem))}</div>` + caixaInt;
       const paraEquipa: Record<string, unknown> = {
         from, to: equipa, subject: `[Cópia interna] ${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,

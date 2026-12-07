@@ -143,3 +143,11 @@ Substituir `index.html`? (não mudou) → substituir `app.js`, `styles.css`, `sw
 - Etiqueta: logo no canto superior esquerdo, referência a seguir; QR volta ao tamanho total.
 - Pedido no telemóvel: cada linha passa a cartão (cor / cartazes / metros em 3 colunas) sem sair do ecrã.
 - Email interno: "Pedido feito por: <utilizador>" por cima das observações internas; caixa tracejada azul (#103E62) com largura máx. 600 px (cabe numa folha A4).
+
+## Versão 13 – Comerciais
+1. Supabase → SQL Editor → executar `migracao_v11.sql` (tabela `comerciais`; `comercial_id` em clientes, encomendas e pedidos; `nome` da encomenda).
+2. Supabase → Edge Functions → `enviar-email-cartazes` → colar o novo `index.ts` → Deploy.
+3. Substituir no GitHub: `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md`.
+- 💼 Comerciais: lista (botão nas Encomendas e nos Pedidos de cartazes); cada cliente tem o seu comercial.
+- Encomendas: mostram nome da encomenda, comercial (o da encomenda, ou o do cliente se não houver) e referência(s) da amostra; filtro por comercial.
+- Pedidos de cartazes: campo Comercial (sugerido pelo cliente), visível e filtrável na lista; aparece no email interno antes do "Pedido feito por".

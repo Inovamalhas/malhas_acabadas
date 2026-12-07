@@ -49,6 +49,8 @@
     <div class="toolbar">
       <input id="pesquisa" type="search" placeholder="Pesquisar n.º encomenda, ref. cliente, cliente, artigo, cor…">
       <select id="filtroCliente" title="Filtrar por cliente"><option value="">Todos os clientes</option></select>
+      <select id="filtroComercial" title="Filtrar por comercial"><option value="">Todos os comerciais</option></select>
+      <button id="btnComerciais" class="btn small" title="Lista de comerciais">💼 Comerciais</button>
       <select id="ordem" title="Ordenar">
         <option value="num_desc">N.º encomenda ↓ (mais recente)</option>
         <option value="num_asc">N.º encomenda ↑ (mais antiga)</option>
@@ -83,7 +85,9 @@
         <option value="a_preparar">Confirmado</option>
         <option value="enviado">Enviado</option>
       </select>
+      <select id="filtroComCar" title="Filtrar por comercial"><option value="">Todos os comerciais</option></select>
       <button id="btnClientes2" class="btn small" title="Lista de clientes">👥 Clientes</button>
+      <button id="btnComerciais2" class="btn small" title="Lista de comerciais">💼 Comerciais</button>
     </div>
     <main id="listaCar" class="lista"></main>
   </div>
@@ -99,7 +103,9 @@
     <div class="grid">
       <label>N.º Encomenda * <input name="numero" required></label>
       <label>Ref. Cliente <input name="ref_cliente"></label>
-      <label>Cliente * <input name="cliente" required></label>
+      <label>Cliente * <input name="cliente" required list="listaClientesEnc" autocomplete="off"><datalist id="listaClientesEnc"></datalist></label>
+      <label>💼 Comercial <select name="comercial_id"></select></label>
+      <label class="larga">Nome da encomenda <small class="muted">(identificação interna: ajuda a saber qual é)</small> <input name="nome" placeholder="ex.: Jersey cru colecção verão Moda Norte"></label>
     </div>
     <label>Notas <textarea name="notas" rows="2"></textarea></label>
     <p id="formErro" class="erro"></p>
@@ -374,6 +380,7 @@
       <label>Escolher da lista
         <select id="carCliSel"></select>
       </label>
+      <label class="com-box">💼 Comercial <select id="carComercial" name="comercial_id" form="formCar"></select></label>
       <div class="car-foto">
         <button type="button" class="btn small" id="btnCarFoto">📇 Foto do cartão de visita</button>
         <input type="file" id="carFotoInput" accept="image/*" capture="environment" class="hidden">
@@ -463,6 +470,37 @@
   </div>
   <div id="listaCli" class="sel-lista"></div>
 </dialog>
+<dialog id="modalComerciais">
+  <div class="modal-head">
+    <h2>💼 Comerciais</h2>
+    <button type="button" class="btn ghost" id="btnFecharComerciais">✕</button>
+  </div>
+  <div class="car-ferramentas">
+    <span class="muted">Os comerciais aparecem nas encomendas, nos clientes e nos pedidos de cartazes.</span>
+    <button type="button" class="btn primary" id="btnNovoComercial">+ Novo comercial</button>
+  </div>
+  <div id="listaComerciais" class="sel-lista"></div>
+</dialog>
+<dialog id="modalComercial">
+  <form id="formComercial" method="dialog">
+    <div class="modal-head">
+      <h2 id="comTitulo">Comercial</h2>
+      <button type="button" class="btn ghost" id="btnFecharComercial">✕</button>
+    </div>
+    <div class="grid">
+      <label>Nome * <input name="nome" required></label>
+      <label>Email <input name="email" type="email"></label>
+      <label>Telefone <input name="telefone"></label>
+    </div>
+    <label class="chk"><input type="checkbox" name="ativo" checked> Comercial ativo</label>
+    <p id="comErro" class="erro"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn danger hidden" id="btnApagarComercial">Apagar</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="modalCli">
   <form id="formCli" method="dialog">
     <div class="modal-head">
@@ -474,6 +512,7 @@
       <label>Contacto geral (telefone) <input name="contacto"></label>
       <label>Email geral <input name="email" type="email"></label>
       <label>NIF <input name="nif"></label>
+      <label>💼 Comercial responsável <select name="comercial_id"></select></label>
       <label class="larga">Morada <input name="morada"></label>
     </div>
     <fieldset class="fs pessoas">

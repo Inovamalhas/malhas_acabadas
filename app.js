@@ -65,6 +65,7 @@ async function carregar() {
   data.sort((a, b) => prox(a).localeCompare(prox(b)));
   encomendas = data;
   await carregarAmostras();
+  await carregarComerciais();
   await carregarClientes();
   await carregarPedidos();
   if (atual) atual = encomendas.find((e) => e.id === atual.id) || atual;
@@ -114,7 +115,9 @@ function desenhar() {
   const clientes = [...new Set(encomendas.map((e) => e.cliente))].sort((a, b) => a.localeCompare(b, "pt"));
   selCli.innerHTML = `<option value="">Todos os clientes</option>` + clientes.map((c) => `<option>${esc(c)}</option>`).join("");
   selCli.value = clientes.includes(cliAtual) ? cliAtual : "";
-  const base = selCli.value ? encomendas.filter((e) => e.cliente === selCli.value) : encomendas;
+  opcoesFiltroCom($("#filtroComercial"), new Set(encomendas.map(comIdEnc).filter(Boolean)));
+  const fCom = $("#filtroComercial").value;
+  const base = encomendas.filter((e) => (!selCli.value || e.cliente === selCli.value) && passaCom(fCom, comIdEnc(e)));
   const conta = (f) => base.filter(f).length;
 
   const tabs = [
@@ -132,7 +135,7 @@ function desenhar() {
     if (!fTab(e)) return false;
     if (so && !encComAtraso(e)) return false;
     if (!q) return true;
-    const txt = [e.numero, e.ref_cliente, e.cliente, ...e.artigos.flatMap((a) => [a.descricao, a.cor, a.malharia, a.tinturaria, a.estamparia, a.composicao, refAmostra(a)])];
+    const txt = [e.numero, e.ref_cliente, e.cliente, e.nome, comNome(comIdEnc(e)), ...e.artigos.flatMap((a) => [a.descricao, a.cor, a.malharia, a.tinturaria, a.estamparia, a.composicao, refAmostra(a)])];
     return txt.some((v) => (v || "").toLowerCase().includes(q));
   });
   const ord = $("#ordem").value;
@@ -190,6 +193,7 @@ function blocoArtigo(a) {
   </div>`;
 }
 
+const refsAmostras = (e) => [...new Set(e.artigos.map(refAmostra).filter(Boolean))].join(", ");
 function cartao(e) {
   // resumo: quantos artigos em cada etapa
   const chips = ETAPAS.map((s) => {
@@ -203,7 +207,9 @@ function cartao(e) {
     <div class="card-head" data-enc="${e.id}">
       <div class="linha1"><span class="ref">${esc(e.numero)}${e.ref_cliente ? ` <span class="muted">· Ref. ${esc(e.ref_cliente)}</span>` : ""}</span>
         ${encComAtraso(e) ? `<span class="alerta">⚠ atraso</span>` : ""}</div>
-      <div class="sub">${esc(e.cliente)} · ${e.artigos.length} artigo${e.artigos.length === 1 ? "" : "s"}</div>
+      ${e.nome ? `<div class="enc-nome">${esc(e.nome)}</div>` : ""}
+      <div class="sub">${esc(e.cliente)}${comNome(comIdEnc(e)) ? ` · <span class="tag-com">💼 ${esc(comNome(comIdEnc(e)))}</span>` : ""} · ${e.artigos.length} artigo${e.artigos.length === 1 ? "" : "s"}</div>
+      ${refsAmostras(e) ? `<div class="sub enc-amo">🧵 Amostra: <b>${esc(refsAmostras(e))}</b></div>` : ""}
       <div class="chips">${chips}</div>
     </div>
     ${visiveis.length ? visiveis.map(blocoArtigo).join("") : `<div class="vazio-art">Sem artigos – toque para adicionar.</div>`}
@@ -262,17 +268,20 @@ async function recuar(id) {
 $("#pesquisa").addEventListener("input", desenhar);
 $("#soAtrasadas").addEventListener("change", desenhar);
 $("#filtroCliente").addEventListener("change", desenhar);
+$("#filtroComercial").addEventListener("change", desenhar);
 $("#ordem").addEventListener("change", desenhar);
 
 /* ---------- Encomenda (cabeçalho) ---------- */
 const formEnc = $("#formEnc");
-const CAMPOS_ENC = ["numero", "ref_cliente", "cliente", "notas"];
+const CAMPOS_ENC = ["numero", "ref_cliente", "cliente", "nome", "notas"];
 
 function abrirEnc(e) {
   atual = e || null;
   formEnc.reset();
   $("#formErro").textContent = "";
   $("#modalTitulo").textContent = e ? "Encomenda " + e.numero : "Nova encomenda";
+  $("#listaClientesEnc").innerHTML = clientes.filter((c) => c.ativo).map((c) => `<option value="${esc(c.nome)}">`).join("");
+  opcoesComerciais(formEnc.comercial_id, e ? e.comercial_id : null);
   if (e) CAMPOS_ENC.forEach((c) => formEnc[c].value = e[c] ?? "");
   $("#btnApagar").classList.toggle("hidden", !e);
   $("#artBox").classList.toggle("hidden", !e);
@@ -280,6 +289,10 @@ function abrirEnc(e) {
   if (!$("#modal").open) $("#modal").showModal();
   if (e) { $("#guiaForm").data.value = hoje(); refrescarModal(); carregarGuias(); }
 }
+formEnc.cliente.addEventListener("change", () => { // cliente da lista com comercial: sugere-o se ainda não houver
+  const c = cliPorNome(formEnc.cliente.value);
+  if (c && c.comercial_id && !formEnc.comercial_id.value) opcoesComerciais(formEnc.comercial_id, c.comercial_id);
+});
 $("#btnNova").onclick = () => (vista === "amo" ? abrirAmo(null) : vista === "car" ? abrirCar(null) : abrirEnc(null));
 $("#btnFechar").onclick = () => $("#modal").close();
 
@@ -287,6 +300,7 @@ formEnc.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const dados = {};
   CAMPOS_ENC.forEach((c) => { const v = formEnc[c].value.trim(); dados[c] = v === "" ? null : v; });
+  dados.comercial_id = formEnc.comercial_id.value || null;
   $("#btnGuardar").disabled = true;
   const novo = !atual;
   const q = novo ? db.from("encomendas").insert(dados).select().single()
@@ -887,6 +901,63 @@ $("#scanForm").addEventListener("submit", (ev) => {
 
 /* ---------- Clientes ---------- */
 let clientes = [], cliAtual = null;
+/* ---------- Comerciais ---------- */
+let comerciais = [];
+async function carregarComerciais() {
+  const { data, error } = await db.from("comerciais").select("*").order("nome");
+  if (error) { comerciais = []; toast("Comerciais: " + error.message + " (já correu o migracao_v11.sql no Supabase?)"); return; }
+  comerciais = data;
+}
+const comNome = (id) => (comerciais.find((c) => c.id === id) || {}).nome || "";
+const cliPorNome = (nome) => clientes.find((c) => (c.nome || "").trim().toLowerCase() === (nome || "").trim().toLowerCase());
+const comIdEnc = (e) => e.comercial_id || (cliPorNome(e.cliente) || {}).comercial_id || null; // sem comercial na encomenda: o do cliente
+function opcoesComerciais(sel, valor, vazio) {
+  const l = comerciais.filter((c) => c.ativo || c.id === valor);
+  sel.innerHTML = `<option value="">${vazio || "— sem comercial —"}</option>` + l.map((c) => `<option value="${c.id}">${esc(c.nome)}${c.ativo ? "" : " (inativo)"}</option>`).join("");
+  sel.value = valor && l.some((c) => c.id === valor) ? valor : "";
+}
+function opcoesFiltroCom(sel, ids) { // filtro: comerciais ativos ou em uso + "sem comercial"
+  const atual = sel.value, usados = comerciais.filter((c) => c.ativo || ids.has(c.id));
+  sel.innerHTML = `<option value="">Todos os comerciais</option>` + usados.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join("") + `<option value="__nenhum">Sem comercial</option>`;
+  sel.value = [...sel.options].some((o) => o.value === atual) ? atual : "";
+}
+const passaCom = (f, id) => !f || (f === "__nenhum" ? !id : id === f);
+function desenharComerciais() {
+  const n = (c) => encomendas.filter((e) => comIdEnc(e) === c.id).length, nc = (c) => clientes.filter((x) => x.comercial_id === c.id).length;
+  $("#listaComerciais").innerHTML = comerciais.length ? comerciais.map((c) => `<div class="sel-item ${c.ativo ? "" : "inativo"}" data-com="${c.id}">
+      <div class="sel-t"><b>${esc(c.nome)}</b>${c.ativo ? "" : ' <span class="badge">inativo</span>'} <small class="muted">${esc([c.email, c.telefone].filter(Boolean).join(" · "))}</small></div>
+      <div class="muted">${nc(c)} cliente${nc(c) === 1 ? "" : "s"} · ${n(c)} encomenda${n(c) === 1 ? "" : "s"}</div></div>`).join("")
+    : `<div class="vazio">Ainda não há comerciais. Toque em “+ Novo comercial”.</div>`;
+}
+let comAtual = null;
+function abrirComercial(c) {
+  comAtual = c || null; const f = $("#formComercial"); f.reset(); $("#comErro").textContent = "";
+  $("#comTitulo").textContent = c ? c.nome : "Novo comercial";
+  if (c) { f.nome.value = c.nome; f.email.value = c.email ?? ""; f.telefone.value = c.telefone ?? ""; f.ativo.checked = !!c.ativo; }
+  $("#btnApagarComercial").classList.toggle("hidden", !c);
+  $("#modalComercial").showModal();
+}
+$("#btnComerciais").onclick = $("#btnComerciais2").onclick = () => { desenharComerciais(); $("#modalComerciais").showModal(); };
+$("#btnFecharComerciais").onclick = () => $("#modalComerciais").close();
+$("#btnFecharComercial").onclick = () => $("#modalComercial").close();
+$("#btnNovoComercial").onclick = () => abrirComercial(null);
+$("#listaComerciais").addEventListener("click", (ev) => { const i = ev.target.closest("[data-com]"); if (i) abrirComercial(comerciais.find((c) => c.id === i.dataset.com)); });
+$("#formComercial").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const f = ev.target, nome = f.nome.value.trim(), email = f.email.value.trim();
+  if (!nome) { $("#comErro").textContent = "Indique o nome."; return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("#comErro").textContent = "Email inválido."; return; }
+  const d = { nome, email: email || null, telefone: f.telefone.value.trim() || null, ativo: f.ativo.checked };
+  const { error } = await (comAtual ? db.from("comerciais").update(d).eq("id", comAtual.id) : db.from("comerciais").insert(d));
+  if (error) { $("#comErro").textContent = error.message; return; }
+  toast("Comercial guardado"); $("#modalComercial").close(); await carregar(); desenharComerciais();
+});
+$("#btnApagarComercial").onclick = async () => {
+  if (!comAtual || !confirm(`Apagar o comercial ${comAtual.nome}? Os clientes e encomendas ficam sem comercial (nada mais é apagado).`)) return;
+  const { error } = await db.from("comerciais").delete().eq("id", comAtual.id);
+  if (error) return toast("Erro: " + error.message);
+  toast("Comercial apagado"); $("#modalComercial").close(); await carregar(); desenharComerciais();
+};
+
 async function carregarClientes() {
   const { data, error } = await db.from("clientes").select("*").order("nome");
   if (error) { clientes = []; toast("Clientes: " + error.message + " (já correu o migracao_v6.sql no Supabase?)"); return; }
@@ -897,7 +968,7 @@ const pessoasDe = (c) => { // pessoas de contacto da ficha (com compatibilidade 
   const l = (Array.isArray(c.contactos) ? c.contactos : []).filter((x) => x && x.nome);
   return l.length || !c.pessoa_contacto ? l : [{ nome: c.pessoa_contacto, funcao: "", contacto: c.contacto || "", email: c.email || "" }];
 };
-const cliSub = (c) => { const ps = pessoasDe(c); return [ps.length ? ps.map((p) => p.nome).join(", ") : "", c.contacto, c.morada].filter(Boolean).join(" · "); };
+const cliSub = (c) => { const ps = pessoasDe(c); return [c.comercial_id ? "💼 " + comNome(c.comercial_id) : "", ps.length ? ps.map((p) => p.nome).join(", ") : "", c.contacto, c.morada].filter(Boolean).join(" · "); };
 
 function desenharClientes() {
   const q = $("#pesqCli").value.trim().toLowerCase();
@@ -924,6 +995,7 @@ function abrirCli(c) {
   cliAtual = c || null;
   formCli.reset(); $("#cliErro").textContent = "";
   $("#cliTitulo").textContent = c ? "Cliente – " + c.nome : "Novo cliente";
+  opcoesComerciais(formCli.comercial_id, c ? c.comercial_id : null);
   if (c) { CAMPOS_CLI.forEach((k) => formCli[k].value = c[k] ?? ""); formCli.ativo.checked = !!c.ativo; }
   cliPessoas = c ? pessoasDe(c).map((p) => ({ nome: p.nome || "", funcao: p.funcao || "", contacto: p.contacto || "", email: p.email || "" })) : [];
   if (!cliPessoas.length) cliPessoas.push({ nome: "", funcao: "", contacto: "", email: "" });
@@ -949,7 +1021,7 @@ $("#btnFecharCli").onclick = () => $("#modalCli").close();
 formCli.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const d = {}; CAMPOS_CLI.forEach((k) => { const v = formCli[k].value.trim(); d[k] = v === "" ? null : v; });
-  d.ativo = formCli.ativo.checked;
+  d.ativo = formCli.ativo.checked; d.comercial_id = formCli.comercial_id.value || null;
   if (!d.nome) { $("#cliErro").textContent = "Indique o nome."; return; }
   const pessoas = cliPessoas.map((p) => ({ nome: p.nome.trim(), funcao: p.funcao.trim(), contacto: p.contacto.trim(), email: p.email.trim() })).filter((p) => p.nome || p.funcao || p.contacto || p.email);
   if (pessoas.some((p) => !p.nome)) { $("#cliErro").textContent = "Cada pessoa de contacto precisa de nome."; return; }
@@ -978,7 +1050,7 @@ const formCar = $("#formCar");
 let carAtual = null, carSel = new Map(), carCliId = null, avisouV5 = false;
 
 async function carregarPedidos() {
-  const { data, error } = await db.from("cartazes_pedidos").select("id,cliente_id,provisorio,cliente,email,contacto,telefone,morada,assunto,mensagem,notas,obs_internas,estado,email_enviado_em,email_erro,criado_em,atualizado_em, cartazes_itens(*)").order("criado_em", { ascending: false });
+  const { data, error } = await db.from("cartazes_pedidos").select("id,cliente_id,provisorio,cliente,email,contacto,telefone,morada,assunto,mensagem,notas,obs_internas,comercial_id,comercial,estado,email_enviado_em,email_erro,criado_em,atualizado_em, cartazes_itens(*)").order("criado_em", { ascending: false });
   if (error) {
     pedidos = [];
     if (!avisouV5) { avisouV5 = true; toast("Cartazes: " + error.message + " (já correu o migracao_v6.sql?)"); }
@@ -991,10 +1063,13 @@ const totalCartazes = (p) => (p.cartazes_itens || []).reduce((s, i) => s + (Numb
 function desenharCartazes() {
   $("#nCartazes").textContent = pedidos.length ? `(${pedidos.length})` : "";
   const q = $("#pesqCar").value.trim().toLowerCase(), est = $("#filtroCar").value;
+  opcoesFiltroCom($("#filtroComCar"), new Set(pedidos.map((p) => p.comercial_id).filter(Boolean)));
+  const fCom = $("#filtroComCar").value;
   const lista = pedidos.filter((p) => {
     if (est && p.estado !== est) return false;
+    if (!passaCom(fCom, p.comercial_id)) return false;
     if (!q) return true;
-    return [p.cliente, p.contacto, ...(p.cartazes_itens || []).flatMap((i) => [i.referencia, i.descricao])]
+    return [p.cliente, p.contacto, p.comercial, ...(p.cartazes_itens || []).flatMap((i) => [i.referencia, i.descricao])]
       .some((v) => (v || "").toLowerCase().includes(q));
   });
   $("#listaCar").innerHTML = lista.length ? lista.map(cartaoCar).join("")
@@ -1005,6 +1080,7 @@ function cartaoCar(p) {
   const criado = new Date(p.criado_em).toLocaleDateString("pt-PT");
   return `<div class="card car est-${p.estado}" data-car="${p.id}">
     <div class="linha1"><span class="ref">${p.cliente === SEM_NOME ? "📇 " : ""}${esc(p.cliente)}${p.cliente === SEM_NOME ? ' <span class="badge prov">Dados por preencher</span>' : p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="linha-dir"><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span><button type="button" class="btn-lixo" data-del-car="${p.id}" title="Eliminar pedido" aria-label="Eliminar pedido de ${esc(p.cliente)}">🗑</button></span></div>
+    ${p.comercial ? `<div class="sub"><span class="tag-com">💼 ${esc(p.comercial)}</span></div>` : ""}
     ${p.contacto || p.telefone ? `<div class="sub">${esc([p.contacto, p.telefone].filter(Boolean).join(" · "))}</div>` : ""}
     <div class="carac">${it.slice(0, 8).map((i) => `<span>${esc(i.referencia)}</span>`).join("")}${it.length > 8 ? `<span>+${it.length - 8}</span>` : ""}</div>
     <div class="amo-info"><span>📅 ${criado}</span><span>${it.length} referência${it.length === 1 ? "" : "s"}</span><span>${totalCartazes(p)} cartaz${totalCartazes(p) === 1 ? "" : "es"}</span>${p.email_enviado_em ? `<span class="env-ok">✉ enviado ${new Date(p.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : ""}</div>
@@ -1012,6 +1088,7 @@ function cartaoCar(p) {
 }
 $("#pesqCar").addEventListener("input", desenharCartazes);
 $("#filtroCar").addEventListener("change", desenharCartazes);
+$("#filtroComCar").addEventListener("change", desenharCartazes);
 $("#listaCar").addEventListener("click", (ev) => {
   const d = ev.target.closest("[data-del-car]");
   if (d) { ev.stopPropagation(); return apagarPedido(pedidos.find((x) => x.id === d.dataset.delCar)); }
@@ -1059,6 +1136,7 @@ $("#carCliSel").addEventListener("change", () => {
     carCliId = c.id;
     formCar.cliente.value = c.nome; formCar.morada.value = c.morada || "";
     modoCliente("lista"); preencherPessoas(c, "", true);
+    if (c.comercial_id) opcoesComerciais($("#carComercial"), c.comercial_id); // comercial do cliente
   } else { carCliId = null; CAMPOS_CLI_CAR.forEach((k) => formCar[k].value = ""); modoCliente(""); }
 });
 $("#btnCarConfirmaCli").onclick = async () => { // o cliente provisório só entra na lista se confirmar
@@ -1178,6 +1256,7 @@ function abrirCar(p) {
   carAtual = p || null;
   formCar.reset(); $("#carErro").textContent = "";
   carFoto = null; carFotoMudou = false; mostrarFoto();
+  opcoesComerciais($("#carComercial"), p ? p.comercial_id : null);
   carSel = new Map();
   (p ? p.cartazes_itens || [] : []).forEach((i) => carSel.set(i.amostra_id || "x" + i.id,
     { amostra_id: i.amostra_id, referencia: i.referencia, descricao: i.descricao, composicao: i.composicao,
@@ -1216,6 +1295,7 @@ async function guardarCar(estado, exigeLinhas) {
   const dados = { cliente_id: carCliId, provisorio: !carCliId, cliente: nome, contacto: f.contacto.value.trim() || null,
     telefone: f.telefone.value.trim() || null, email: email || null, morada: f.morada.value.trim() || null,
     notas: f.notas.value.trim() || null, obs_internas: f.obs_internas.value.trim() || null, estado: estado || f.estado.value };
+  dados.comercial_id = $("#carComercial").value || null; dados.comercial = comNome(dados.comercial_id) || null;
   if (carFotoMudou || !carAtual) dados.cartao_foto = carFoto; // só envia a foto quando é nova/alterada
   const q = carAtual ? db.from("cartazes_pedidos").update(dados).eq("id", carAtual.id).select().single()
                      : db.from("cartazes_pedidos").insert(dados).select().single();
@@ -1481,7 +1561,7 @@ $("#btnCarEmail").onclick = async () => {
     const assunto = `Pedido de cartazes – ${p.cliente}`;
     const mensagem = "Exmos. Senhores,\n\nObrigado pela disponibilidade.\n\nSegue em anexo o pedido de cartazes.\n\nAssim que possível enviaremos o pedido.\n\nCom os melhores cumprimentos,\nDepartamento Comercial";
     const { data, error } = await db.functions.invoke("enviar-email-cartazes", {
-      body: { pedido_id: p.id, copias: d.copias, obs_internas: p.obs_internas || "", assunto, mensagem, pdf_nome: nomePdf(p), pdf_base64: pdfBase64(pdfPedido(p, linhas)) },
+      body: { pedido_id: p.id, copias: d.copias, obs_internas: p.obs_internas || "", comercial: p.comercial || "", assunto, mensagem, pdf_nome: nomePdf(p), pdf_base64: pdfBase64(pdfPedido(p, linhas)) },
     });
     if (error || !data || !data.ok) { erro((error ? await erroFuncao(error) : (data && data.erro) || "Falha no envio.") + " Pode usar “⬇ PDF” e enviar manualmente."); return; }
     try { localStorage.setItem(COPIAS_KEY, $("#carCopias").value.trim()); } catch { /* ignora */ }
@@ -1503,7 +1583,7 @@ const carimbo = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, ""
 
 async function lerTudo() {
   const out = {};
-  for (const t of ["clientes", "amostras", "amostra_movimentos", "cartazes_pedidos", "cartazes_itens", "encomendas", "artigos", "guias"]) {
+  for (const t of ["comerciais", "clientes", "amostras", "amostra_movimentos", "cartazes_pedidos", "cartazes_itens", "encomendas", "artigos", "guias"]) {
     let todos = [], de = 0;
     for (;;) { // o Supabase devolve no máximo 1000 linhas por pedido
       const { data, error } = await db.from(t).select("*").order("id").range(de, de + 999);
@@ -1561,6 +1641,7 @@ $("#ficheiroRestaurar").addEventListener("change", async (ev) => {
   d.clientes = Array.isArray(d.clientes) ? d.clientes : [];
   d.cartazes_pedidos = Array.isArray(d.cartazes_pedidos) ? d.cartazes_pedidos : [];
   d.cartazes_itens = Array.isArray(d.cartazes_itens) ? d.cartazes_itens : [];
+  d.comerciais = Array.isArray(d.comerciais) ? d.comerciais : [];
   const subst = $("#restSubstituir").checked;
   const resumo = `${d.encomendas.length} encomendas, ${d.artigos.length} artigos, ${d.guias.length} guias e ${d.amostras.length} amostras`;
   if (!confirm(`Repor ${resumo}?` + (subst ? "\n\nATENÇÃO: tudo o que existe agora será apagado primeiro." : "\n\nRegistos com o mesmo ID serão substituídos pelos da cópia."))) return;
@@ -1575,9 +1656,11 @@ $("#ficheiroRestaurar").addEventListener("change", async (ev) => {
       if (e4) throw new Error("apagar clientes: " + e4.message);
       const e3 = (await db.from("cartazes_pedidos").delete().neq("id", "00000000-0000-0000-0000-000000000000")).error; // cascade: itens
       if (e3) throw new Error("apagar cartazes: " + e3.message);
+      const e5 = (await db.from("comerciais").delete().neq("id", "00000000-0000-0000-0000-000000000000")).error;
+      if (e5) throw new Error("apagar comerciais: " + e5.message);
     }
     // a ordem importa: as amostras têm de existir antes dos artigos que as referem
-    for (const [t, rows] of [["clientes", d.clientes], ["amostras", d.amostras], ["amostra_movimentos", d.amostra_movimentos],
+    for (const [t, rows] of [["comerciais", d.comerciais], ["clientes", d.clientes], ["amostras", d.amostras], ["amostra_movimentos", d.amostra_movimentos],
         ["cartazes_pedidos", d.cartazes_pedidos], ["cartazes_itens", d.cartazes_itens],
         ["encomendas", d.encomendas], ["artigos", d.artigos], ["guias", d.guias]]) {
       for (let i = 0; i < rows.length; i += 200) {
