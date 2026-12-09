@@ -422,3 +422,16 @@ label.chk.orc-e-lin span{flex:1;min-width:0}
   .orc-art .grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 }
 .orc-est .orc-ref{flex:0 1 220px;min-width:160px}
+
+/* v15c: linhas de cor com estampado próprio; botão Fechar no fim das janelas */
+.orc-cor-ls{display:grid;gap:.4rem;margin-top:.5rem}
+.orc-cor-l{border:2px solid #bfdbfe;background:#fff;border-radius:8px;padding:.4rem .6rem}
+.orc-cor-t{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
+.orc-cor-t>input[data-esp]{flex:1 1 220px;min-width:0}
+.orc-cor-n{min-width:7rem;color:#103e62}
+.orc-cor-l .orc-est{margin-top:.4rem;padding-top:.4rem;border-top:1px dashed #bfdbfe}
+.orc-cor-l .orc-est label{display:grid}
+#orcAprov{margin-top:.6rem;padding-top:.5rem;border-top:2px dashed #c4b5fd}
+.btn-fechar-fim{margin-left:auto}
+@media(max-width:600px){.modal-foot .btn-fechar-fim{flex:1 1 100%;margin-left:0}}
+.modal-foot{flex-wrap:wrap}

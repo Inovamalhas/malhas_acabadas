@@ -170,3 +170,7 @@ Novo menu **Orçamentos** (comercial → orçamentista → aprovação dos dois 
 - Executar `migracao_v13.sql` (colunas `info_cliente` e `estampado_ref`).
 - **Submeter para preços** envia email (utilizador + geral@ + joao.castro@) com o PDF provisório "Aguarda indicação de preços". Requer a função `enviar-email-orcamento` **atualizada** (novo ficheiro `index.ts`).
 - Novo quadro "Informações gerais para o cliente" (aparece no PDF); estampado com referência + link da imagem/foto; quadros mais largos no PC em todos os menus.
+
+### Atualização 15c (orçamentos)
+- Executar `migracao_v14.sql` (estampado por linha de cor). Atualizar a função `enviar-email-orcamento` (novo `index.ts`: "gerência").
+- "Submeter para preços" envia sempre o email de aviso. Aprovação (comercial + gerência) no fim do quadro 2. Estampado por linha de cor (a mesma cor pode ter linha lisa e linha estampada: botão "⧉ + mesma cor"). Preço final começa no máximo. Botão "✕ Fechar" também no fim de todas as janelas.

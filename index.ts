@@ -1,6 +1,6 @@
 // Função do Supabase: envia o ORÇAMENTO (PDF em anexo).
 // - Só aceita pedidos de utilizadores com sessão válida (login na app).
-// - Só envia se o orçamento estiver aprovado pelo comercial E pelo orçamentista (verificado na base de dados).
+// - Só envia se o orçamento estiver aprovado pelo comercial E pela gerência (verificado na base de dados).
 // - O utilizador que envia + cópias (ex.: geral@inovamalhas.pt, joao.castro@inovamalhas.pt; máx. 8) recebem um email
 //   "[Cópia interna]" com o PDF e as observações internas.
 // - O cliente só recebe o email (sem observações internas) se "enviar_cliente" for verdadeiro.
@@ -65,7 +65,7 @@ export async function handler(req: Request): Promise<Response> {
     if (!linhas.length) return json({ erro: "Orçamento não encontrado." }, 404);
     const o = linhas[0];
     if (!pedido && (!o.aprov_comercial_em || !o.aprov_orcamentista_em)) {
-      return json({ erro: "O orçamento ainda não está aprovado pelo comercial e pelo orçamentista." }, 400);
+      return json({ erro: "O orçamento ainda não está aprovado pelo comercial e pela gerência." }, 400);
     }
     const destinoCliente = String(o.email ?? "").trim();
     if (enviar_cliente && !EMAIL.test(destinoCliente)) return json({ erro: "O email do cliente não é válido." }, 400);
@@ -106,9 +106,9 @@ export async function handler(req: Request): Promise<Response> {
     if (equipa.length) {
       const nomeU = String(user?.user_metadata?.nome ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "").trim();
       const quem = nomeU ? `${nomeU} (${user?.email ?? ""})` : String(user?.email ?? "utilizador desconhecido");
-      const aprov = pedido ? ["Estado: aguarda indicação de preços (orçamentista)."] : [
+      const aprov = pedido ? ["Estado: aguarda indicação de preços (gerência)."] : [
         `Aprovado pelo comercial: ${o.aprov_comercial_por ?? ""} · ${fmtData(o.aprov_comercial_em)}`,
-        `Aprovado pelo orçamentista: ${o.aprov_orcamentista_por ?? ""} · ${fmtData(o.aprov_orcamentista_em)}`,
+        `Aprovado pela gerência: ${o.aprov_orcamentista_por ?? ""} · ${fmtData(o.aprov_orcamentista_em)}`,
       ];
       const dest = enviar_cliente ? `Enviado também ao cliente (${destinoCliente}).` : "NÃO foi enviado ao cliente (apenas à equipa).";
       const linhasInt = [com ? `Comercial: ${com}` : "", `Enviado por: ${quem}`, ...aprov, dest].filter(Boolean);
