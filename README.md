@@ -174,3 +174,6 @@ Novo menu **Orçamentos** (comercial → orçamentista → aprovação dos dois 
 ### Atualização 15c (orçamentos)
 - Executar `migracao_v14.sql` (estampado por linha de cor). Atualizar a função `enviar-email-orcamento` (novo `index.ts`: "gerência").
 - "Submeter para preços" envia sempre o email de aviso. Aprovação (comercial + gerência) no fim do quadro 2. Estampado por linha de cor (a mesma cor pode ter linha lisa e linha estampada: botão "⧉ + mesma cor"). Preço final começa no máximo. Botão "✕ Fechar" também no fim de todas as janelas.
+
+### Atualização 16 – Importar amostras (CSV)
+Menu Amostras → **⬆ Importar**. Substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `README.md` (não requer alterações no Supabase). Ficheiro CSV (Excel → Guardar como → CSV UTF-8); a referência identifica a amostra; existentes: só atualiza campos preenchidos e diferentes; novas: criadas (com movimento de stock inicial se houver "Stock (m)"); stock das existentes nunca é alterado (só alerta).

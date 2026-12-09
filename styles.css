@@ -435,3 +435,13 @@ label.chk.orc-e-lin span{flex:1;min-width:0}
 .btn-fechar-fim{margin-left:auto}
 @media(max-width:600px){.modal-foot .btn-fechar-fim{flex:1 1 100%;margin-left:0}}
 .modal-foot{flex-wrap:wrap}
+
+/* importar amostras */
+dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
+.imp-resumo{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
+.imp-chip{border:2px solid #d1d5db;border-radius:999px;padding:.2rem .8rem;background:#f3f4f6}
+.imp-chip.nova{border-color:#16a34a;background:#f0fdf4}.imp-chip.atual{border-color:#2563eb;background:#eff6ff}.imp-chip.aviso{border-color:#ea580c;background:#fff7ed}.imp-chip.erro{border-color:#b91c1c;background:#fef2f2}
+.imp-bloco{border:2px solid #d1d5db;border-radius:10px;padding:.5rem .8rem;margin:.5rem 0;overflow-wrap:anywhere}
+.imp-bloco.aviso{border-color:#ea580c;background:#fff7ed}.imp-bloco.erro{border-color:#b91c1c;background:#fef2f2}.imp-bloco.ok{border-color:#16a34a;background:#f0fdf4}
+.imp-bloco ul{margin:.3rem 0;padding-left:1.1rem;max-height:220px;overflow:auto}
+.imp-tab{width:100%;border-collapse:collapse;margin:.4rem 0;font-size:14px}.imp-tab th,.imp-tab td{border-bottom:1px solid #fed7aa;padding:.25rem .4rem;text-align:left}

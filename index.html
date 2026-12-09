@@ -71,6 +71,7 @@
       <label class="chk"><input type="checkbox" id="soBaixo"> Só stock baixo / sem stock</label>
       <label class="chk"><input type="checkbox" id="verInativas"> Mostrar inativas</label>
       <button id="btnEtiquetas" class="btn small" title="Imprimir etiquetas com QR">🏷 Etiquetas</button>
+      <button id="btnImportarAmo" class="btn small" title="Importar amostras e preços de um ficheiro CSV (Excel)">⬆ Importar</button>
     </div>
     <div id="resumoAmo" class="resumo-amo"></div>
     <main id="listaAmo" class="lista"></main>
@@ -548,6 +549,17 @@
   <input id="orcAmoPesq" type="search" placeholder="Pesquisar referência, artigo, composição…">
   <div id="orcAmoLista" class="sel-lista"></div>
   <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn primary" id="btnOrcAmoOk" disabled>Adicionar (0)</button></div>
+</dialog>
+
+<dialog id="modalImp">
+  <div class="modal-head"><h2>Importar amostras (Excel / CSV)</h2><button type="button" class="btn ghost" id="btnFecharImp">✕</button></div>
+  <div id="impPasso1">
+    <p class="muted">No Excel: <b>Ficheiro → Guardar como → CSV UTF-8</b> e escolha esse ficheiro aqui. A <b>referência</b> identifica a amostra: se já existir, só são atualizados os campos preenchidos; se não existir, é criada.
+      Se houver coluna de <b>Stock (m)</b>, as amostras novas ficam com um movimento de stock inicial; nas existentes o stock <b>nunca é alterado</b> (só avisa se for diferente).</p>
+    <div class="car-ferramentas"><input type="file" id="impFicheiro" accept=".csv,.txt,text/csv"><button type="button" class="btn small" id="btnImpModelo">⬇ Descarregar modelo</button></div>
+  </div>
+  <div id="impResultado"></div>
+  <div class="modal-foot wrap"><span class="spacer"></span><button type="button" class="btn primary" id="btnImpConfirmar" disabled>Importar</button></div>
 </dialog>
 
 <dialog id="modalFoto">

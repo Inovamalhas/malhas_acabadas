@@ -2370,6 +2370,161 @@ function fecharOrc() { if (orcSujo && !confirm("Há alterações por guardar. Sa
 $("#btnFecharOrc").onclick = fecharOrc;
 $("#modalOrc").addEventListener("cancel", (ev) => { if (orcSujo && !confirm("Há alterações por guardar. Sair sem guardar?")) ev.preventDefault(); else orcSujo = false; });
 
+/* ---------- importar amostras de um ficheiro CSV (Excel → "Guardar como CSV") ---------- */
+const IMP_CAB = ["Referência", "Descrição", "Composição", "Gramagem (g/m²)", "Largura (cm)", "Ligamento", "Acabamento", "Cor", "Preço de tabela", "Preço mínimo",
+  "Unidade", "Stock (m)", "Stock mínimo (m)", "Localização", "Fornecedor", "Ativa", "Observações internas", "Observações para o cliente"];
+const IMP_REGRAS = [ // [campo, rótulo, regex do cabeçalho normalizado] – a ordem importa
+  ["referencia", "Referência", /^(ref|referencia)\b/], ["descricao", "Descrição", /^(descricao|artigo|nome)\b/], ["composicao", "Composição", /^composicao/],
+  ["gramagem", "Gramagem", /^gramagem/], ["largura_cm", "Largura", /^largura/], ["ligamento", "Ligamento", /^(ligamento|tipo de malha)/], ["acabamento", "Acabamento", /^acabamento/],
+  ["stock_minimo_m", "Stock mínimo", /^stock minimo/], ["stock", "Stock", /^stock( atual)?( m)?$/],
+  ["cores", "Cor", /^cor(es)?\b/], ["preco_minimo", "Preço mínimo", /^preco minimo/], ["preco", "Preço de tabela", /^preco( de tabela| tabela| unit\w*)?$/],
+  ["preco_unidade", "Unidade", /^unidade/], ["localizacao", "Localização", /^localizacao/], ["fornecedor", "Fornecedor", /^fornecedor/],
+  ["ativa", "Ativa", /^ativ[ao]/], ["obs_cliente", "Obs. para o cliente", /^(observacoes (para o )?cliente|obs cliente|obs para o cliente)/],
+  ["notas", "Obs. internas", /^(observacoes internas|obs internas|notas)/],
+];
+const IMP_TEXTO = ["descricao", "composicao", "ligamento", "acabamento", "cores", "localizacao", "fornecedor", "notas", "obs_cliente"];
+const IMP_NUM = ["gramagem", "largura_cm", "preco", "preco_minimo", "stock_minimo_m"];
+const impNorm = (s) => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function lerCsv(txt) { // devolve linhas de células; aceita ; , ou tabulação, aspas e quebras de linha dentro de aspas
+  const prim = txt.split(/\r?\n/)[0] || ""; const cont = (c) => (prim.match(new RegExp(c === "\t" ? "\t" : "\\" + c, "g")) || []).length;
+  const sep = [";", ",", "\t"].sort((x, y) => cont(y) - cont(x))[0];
+  const linhas = []; let l = [], c = "", asp = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (asp) { if (ch === '"') { if (txt[i + 1] === '"') { c += '"'; i++; } else asp = false; } else c += ch; }
+    else if (ch === '"') asp = true;
+    else if (ch === sep) { l.push(c); c = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && txt[i + 1] === "\n") i++; l.push(c); c = ""; linhas.push(l); l = []; }
+    else c += ch;
+  }
+  if (c !== "" || l.length) { l.push(c); linhas.push(l); }
+  return linhas.filter((x) => x.some((v) => String(v).trim() !== ""));
+}
+function lerNumImp(s) { // "7,5" "7.5" "1.234,56" "€ 7,50" → número; "" → undefined; inválido → NaN
+  const t0 = String(s ?? "").trim(); if (t0 === "") return undefined;
+  let t = t0.replace(/[^\d,.\-]/g, ""); if (!/\d/.test(t)) return NaN;
+  if (t.includes(",") && t.includes(".")) t = t.lastIndexOf(",") > t.lastIndexOf(".") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  else if (t.includes(",")) t = t.replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t); return Number.isFinite(n) ? n : NaN;
+}
+let impPlano = null;
+function planearImport(linhas) {
+  const cab = linhas[0].map(impNorm), col = {}, ignoradas = [];
+  cab.forEach((h, i) => { const r = IMP_REGRAS.find((x) => x[2].test(h) && col[x[0]] === undefined); if (r) col[r[0]] = i; else if (h) ignoradas.push(linhas[0][i].trim()); });
+  if (col.referencia === undefined) return { erroGeral: "Não encontrei a coluna “Referência” na primeira linha do ficheiro." };
+  const porRefMapa = new Map(amostras.map((a) => [String(a.referencia).trim().toLowerCase(), a]));
+  const vistas = new Set(), res = { novas: [], atualiza: [], iguais: 0, erros: [], alertas: [], ignoradas, colunas: Object.keys(col), total: 0 };
+  linhas.slice(1).forEach((cel, k) => {
+    const n = k + 2, v = (c) => (col[c] === undefined ? "" : String(cel[col[c]] ?? "").trim());
+    const ref = v("referencia"); res.total++;
+    const erro = (m) => res.erros.push({ n, ref, m });
+    if (!ref) return erro("referência em branco");
+    const chave = ref.toLowerCase(); if (vistas.has(chave)) return erro("referência repetida no ficheiro (ignorada)"); vistas.add(chave);
+    const ex = porRefMapa.get(chave), dados = {}, msgs = [];
+    IMP_TEXTO.forEach((c) => { if (v(c) !== "") dados[c] = v(c); });
+    IMP_NUM.forEach((c) => { const x = lerNumImp(v(c)); if (x === undefined) return; if (Number.isNaN(x) || x < 0) msgs.push(`${c === "preco" ? "preço" : c === "preco_minimo" ? "preço mínimo" : c.replace("_", " ")} inválido (“${v(c)}”)`); else dados[c] = x; });
+    if (v("preco_unidade") !== "") { const u = impNorm(v("preco_unidade")); if (/\bkg\b|quilo/.test(u)) dados.preco_unidade = "kg"; else if (/\bm\b|metro/.test(u)) dados.preco_unidade = "m"; else msgs.push(`unidade inválida (“${v("preco_unidade")}”; use €/m ou €/kg)`); }
+    if (v("ativa") !== "") { const u = impNorm(v("ativa")); if (/^(sim|s|1|true|ativa|ativo|yes)$/.test(u)) dados.ativa = true; else if (/^(nao|n|0|false|inativa|inativo|no)$/.test(u)) dados.ativa = false; else msgs.push(`“Ativa” deve ser Sim ou Não (“${v("ativa")}”)`); }
+    let stock; if (col.stock !== undefined) { stock = lerNumImp(v("stock")); if (Number.isNaN(stock) || (stock !== undefined && stock < 0)) { msgs.push(`stock inválido (“${v("stock")}”)`); stock = undefined; } }
+    if (msgs.length) return erro(msgs.join("; "));
+    if (!ex) {
+      if (!dados.descricao) return erro("amostra nova sem descrição");
+      res.novas.push({ n, ref, dados: { referencia: ref, preco_unidade: "m", ativa: true, ...dados }, stock: stock && stock > 0 ? stock : 0 });
+    } else {
+      const difs = [];
+      Object.entries(dados).forEach(([c, novo]) => {
+        const ant = ex[c]; const igual = IMP_NUM.includes(c) ? (ant !== null && ant !== undefined && Number(ant) === novo) : typeof novo === "boolean" ? !!ant === novo : String(ant ?? "").trim() === String(novo);
+        if (!igual) difs.push([c, ant, novo]);
+      });
+      if (difs.length) res.atualiza.push({ n, ref, id: ex.id, difs, dados: Object.fromEntries(difs.map(([c, , nv]) => [c, nv])) }); else res.iguais++;
+      if (stock !== undefined && Math.abs(stock - stockDe(ex)) > 0.0005) res.alertas.push({ n, ref, excel: stock, app: stockDe(ex), descricao: ex.descricao });
+    }
+  });
+  return res;
+}
+const IMP_ROT = Object.fromEntries(IMP_REGRAS.map((r) => [r[0], r[1]]));
+const impVal = (c, x) => (x === null || x === undefined || x === "" ? "—" : typeof x === "boolean" ? (x ? "Sim" : "Não") : typeof x === "number" || IMP_NUM.includes(c) ? numPT(Number(x)) : String(x).length > 40 ? String(x).slice(0, 40) + "…" : String(x));
+function htmlAlertas(al) {
+  return al.length ? `<div class="imp-bloco aviso"><b>⚠ Stock diferente entre o ficheiro e a app (${al.length}) – não foi alterado</b>
+    <table class="imp-tab"><tr><th>Referência</th><th>Excel</th><th>App</th></tr>${al.map((a) => `<tr><td>${esc(a.ref)}${a.descricao ? ` <small class="muted">${esc(a.descricao)}</small>` : ""}</td><td>${numPT(a.excel)} m</td><td>${numPT(a.app)} m</td></tr>`).join("")}</table>
+    <button type="button" class="btn small" id="btnImpAlertas">⬇ Descarregar alertas (.csv)</button>
+    <p class="muted">Se o valor da app estiver errado, corrija-o na ficha da amostra (entrada/saída de stock).</p></div>` : "";
+}
+function desenharImpPlano(p) {
+  const el = $("#impResultado");
+  if (p.erroGeral) { el.innerHTML = `<p class="erro">${esc(p.erroGeral)}</p>`; $("#btnImpConfirmar").disabled = true; return; }
+  const nm = p.novas.length, na = p.atualiza.length, comStock = p.novas.filter((x) => x.stock > 0).length;
+  el.innerHTML = `<div class="imp-resumo"><span class="imp-chip nova"><b>${nm}</b> nova${nm === 1 ? "" : "s"}</span><span class="imp-chip atual"><b>${na}</b> a atualizar</span>
+      <span class="imp-chip"><b>${p.iguais}</b> sem alterações</span><span class="imp-chip ${p.alertas.length ? "aviso" : ""}"><b>${p.alertas.length}</b> alerta${p.alertas.length === 1 ? "" : "s"} de stock</span>
+      <span class="imp-chip ${p.erros.length ? "erro" : ""}"><b>${p.erros.length}</b> erro${p.erros.length === 1 ? "" : "s"}</span></div>
+    ${p.ignoradas.length ? `<p class="muted">Colunas ignoradas: ${esc(p.ignoradas.join(", "))}</p>` : ""}
+    ${p.erros.length ? `<div class="imp-bloco erro"><b>Linhas com erro (${p.erros.length}) – não serão importadas</b><ul>${p.erros.slice(0, 50).map((e) => `<li>linha ${e.n}${e.ref ? " (" + esc(e.ref) + ")" : ""}: ${esc(e.m)}</li>`).join("")}${p.erros.length > 50 ? `<li>… e mais ${p.erros.length - 50}</li>` : ""}</ul></div>` : ""}
+    ${nm ? `<div class="imp-bloco"><b>Novas amostras (${nm})</b>${comStock ? ` <small class="muted">– ${comStock} com movimento de stock inicial</small>` : ""}<ul>${p.novas.slice(0, 100).map((x) => `<li><b>${esc(x.ref)}</b> ${esc(x.dados.descricao)}${x.stock > 0 ? ` · stock inicial ${numPT(x.stock)} m` : ""}</li>`).join("")}${nm > 100 ? `<li>… e mais ${nm - 100}</li>` : ""}</ul></div>` : ""}
+    ${na ? `<div class="imp-bloco"><b>A atualizar (${na})</b> <small class="muted">– só os campos preenchidos no ficheiro e diferentes dos atuais</small><ul>${p.atualiza.slice(0, 100).map((x) => `<li><b>${esc(x.ref)}</b>: ${x.difs.map(([c, a, n]) => `${esc(IMP_ROT[c] || c)} ${esc(impVal(c, a))} → <b>${esc(impVal(c, n))}</b>`).join("; ")}</li>`).join("")}${na > 100 ? `<li>… e mais ${na - 100}</li>` : ""}</ul></div>` : ""}
+    ${htmlAlertas(p.alertas)}
+    ${!nm && !na && !p.alertas.length && !p.erros.length ? `<p class="muted">Nada a importar: as amostras do ficheiro já estão iguais às da app.</p>` : ""}`;
+  $("#btnImpConfirmar").disabled = !(nm || na); $("#btnImpConfirmar").textContent = nm || na ? `Importar (${nm} novas, ${na} a atualizar)` : "Importar";
+}
+$("#impResultado").addEventListener("click", (ev) => {
+  if (!ev.target.closest("#btnImpAlertas") || !impPlano) return;
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const l = [["Referência", "Descrição", "Stock no Excel (m)", "Stock na app (m)"].map(q).join(";"), ...impPlano.alertas.map((a) => [a.ref, a.descricao, a.excel, a.app].map(q).join(";"))];
+  descarregar(`alertas_stock_${carimbo()}.csv`, "﻿" + l.join("\r\n"), "text/csv;charset=utf-8");
+});
+$("#btnImportarAmo").onclick = () => {
+  impPlano = null; $("#impFicheiro").value = ""; $("#impResultado").innerHTML = ""; $("#btnImpConfirmar").disabled = true; $("#btnImpConfirmar").textContent = "Importar"; $("#btnImpConfirmar").classList.remove("hidden");
+  $("#impPasso1").classList.remove("hidden"); $("#modalImp").showModal();
+};
+$("#btnFecharImp").onclick = () => $("#modalImp").close();
+$("#btnImpModelo").onclick = () => {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const ex = ["AM-001", "Jersey penteado", "100% CO", 160, 180, "Jersey", "Amaciado", "Cru", "7,5", "6,4", "€/m", 120, 20, "A1", "Fornecedor X", "Sim", "", ""];
+  descarregar("modelo_importar_amostras.csv", "﻿" + [IMP_CAB.map(q).join(";"), ex.map(q).join(";")].join("\r\n"), "text/csv;charset=utf-8");
+};
+$("#impFicheiro").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0]; if (!f) return;
+  $("#btnImpConfirmar").disabled = true; impPlano = null;
+  if (f.size > 8_000_000) { $("#impResultado").innerHTML = `<p class="erro">Ficheiro demasiado grande.</p>`; return; }
+  if (/\.xlsx?$/i.test(f.name)) { $("#impResultado").innerHTML = `<p class="erro">Este é um ficheiro do Excel. No Excel use <b>Ficheiro → Guardar como → CSV UTF-8 (delimitado por vírgulas)</b> e escolha esse ficheiro.</p>`; return; }
+  const buf = await f.arrayBuffer(); let txt;
+  try { txt = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { txt = new TextDecoder("windows-1252").decode(buf); } // CSV antigo do Excel (acentos)
+  txt = txt.replace(/^﻿/, "");
+  const linhas = lerCsv(txt);
+  if (linhas.length < 2) { $("#impResultado").innerHTML = `<p class="erro">O ficheiro não tem dados (precisa da linha de cabeçalhos e pelo menos uma amostra).</p>`; return; }
+  if (linhas.length > 5001) { $("#impResultado").innerHTML = `<p class="erro">Máximo de 5000 amostras por importação.</p>`; return; }
+  impPlano = planearImport(linhas); desenharImpPlano(impPlano);
+});
+$("#btnImpConfirmar").onclick = async () => {
+  const p = impPlano; if (!p || p.erroGeral) return;
+  const btn = $("#btnImpConfirmar"); btn.disabled = true; btn.textContent = "A importar…";
+  const falhas = []; let nNovas = 0, nAtual = 0, nMov = 0;
+  try {
+    const hoje = new Date().toISOString().slice(0, 10), ids = new Map();
+    for (let i = 0; i < p.novas.length; i += 100) {
+      const bloco = p.novas.slice(i, i + 100);
+      const { data, error } = await db.from("amostras").insert(bloco.map((x) => x.dados)).select("id,referencia");
+      if (error) { falhas.push(`Novas amostras (${bloco[0].ref}…): ${error.message}`); break; }
+      (data || []).forEach((r) => ids.set(String(r.referencia).toLowerCase(), r.id)); nNovas += (data || []).length;
+    }
+    const mov = p.novas.filter((x) => x.stock > 0 && ids.has(x.ref.toLowerCase())).map((x) => ({ amostra_id: ids.get(x.ref.toLowerCase()), data: hoje, metros: x.stock, motivo: "Stock inicial (importação)" }));
+    for (let i = 0; i < mov.length; i += 200) {
+      const { error } = await db.from("amostra_movimentos").insert(mov.slice(i, i + 200));
+      if (error) { falhas.push("Stock inicial: " + error.message); break; } nMov += Math.min(200, mov.length - i);
+    }
+    for (const u of p.atualiza) {
+      const { error } = await db.from("amostras").update({ ...u.dados, atualizado_em: new Date().toISOString() }).eq("id", u.id);
+      if (error) falhas.push(`${u.ref}: ${error.message}`); else nAtual++;
+    }
+  } catch (e) { falhas.push(String(e.message || e)); }
+  await carregar();
+  $("#impResultado").innerHTML = `<div class="imp-bloco ${falhas.length ? "erro" : "ok"}"><b>${falhas.length ? "Importação concluída com problemas" : "✔ Importação concluída"}</b>
+      <p>${nNovas} amostra${nNovas === 1 ? "" : "s"} criada${nNovas === 1 ? "" : "s"}${nMov ? ` (${nMov} com stock inicial)` : ""} · ${nAtual} atualizada${nAtual === 1 ? "" : "s"}${p.erros.length ? ` · ${p.erros.length} linha${p.erros.length === 1 ? "" : "s"} com erro ignorada${p.erros.length === 1 ? "" : "s"}` : ""}</p>
+      ${falhas.length ? `<ul>${falhas.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>` + htmlAlertas(p.alertas);
+  btn.classList.add("hidden");
+  toast(falhas.length ? "Importação com problemas" : `Importado: ${nNovas} novas, ${nAtual} atualizadas`);
+};
+
 /* ---------- botão "Fechar" também no fim de cada janela (além do ✕ do topo) ---------- */
 document.querySelectorAll("dialog").forEach((dlg) => {
   const topo = dlg.querySelector(".modal-head .btn[id^='btnFechar']"); if (!topo) return;
