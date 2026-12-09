@@ -165,3 +165,8 @@ Novo menu **Orçamentos** (comercial → orçamentista → aprovação dos dois 
 3. GitHub → substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md` e recarregar a app (Ctrl+F5).
 
 **Como funciona:** 1) o comercial escolhe cliente (da lista ou novo/provisório), adiciona artigos (de amostras ou novos) e marca as cores (Branco, 1/2 Branco, Cores Claras, Cores Escuras, Branco Óptico, Cores específicas), com acabamento, estampado (link OneDrive) e observações → "Submeter para preços". 2) o orçamentista define mínimo e máximo por cor; o comercial ajusta o preço final com − / + ou deslizando (nunca abaixo do mínimo; pode passar o máximo). 3) Selecionam-se as linhas a enviar (só com preço final), aprovam os dois e envia-se: PDF com papel timbrado, numerado (1., 1.1, 1.2…), por email para o utilizador, geral@ e joao.castro@ (o cliente só recebe se marcado). Alterar o orçamento anula as aprovações.
+
+### Atualização 15b (orçamentos)
+- Executar `migracao_v13.sql` (colunas `info_cliente` e `estampado_ref`).
+- **Submeter para preços** envia email (utilizador + geral@ + joao.castro@) com o PDF provisório "Aguarda indicação de preços". Requer a função `enviar-email-orcamento` **atualizada** (novo ficheiro `index.ts`).
+- Novo quadro "Informações gerais para o cliente" (aparece no PDF); estampado com referência + link da imagem/foto; quadros mais largos no PC em todos os menus.

@@ -1786,7 +1786,7 @@ async function apagarOrc(o) {
 /* ---------- abrir / estado de trabalho ---------- */
 const artigoVazio = (am) => ({ id: uid(), amostra_id: am ? am.id : null, referencia: am ? am.referencia : "", descricao: am ? am.descricao : "",
   tipo_malha: (am && am.ligamento) || "", composicao: (am && am.composicao) || "", gramagem: am && am.gramagem !== undefined ? am.gramagem : null,
-  largura_cm: am && am.largura_cm !== undefined ? am.largura_cm : null, acabamento: (am && am.acabamento) || "", estampado: false, estampado_link: "",
+  largura_cm: am && am.largura_cm !== undefined ? am.largura_cm : null, acabamento: (am && am.acabamento) || "", estampado: false, estampado_ref: "", estampado_link: "",
   obs: (am && am.obs_cliente) || "", preco_unidade: (am && am.preco_unidade) || "m", cores: [] });
 function prepararED(o) {
   ED = JSON.parse(JSON.stringify(o));
@@ -1800,11 +1800,11 @@ async function abrirOrc(o) {
     prepararED(o);
   } else {
     prepararED({ id: uid(), novo: true, cliente_id: null, provisorio: false, cliente: "", morada: "", contacto: "", telefone: "", email: "", comercial_id: null, comercial: "",
-      estado: "rascunho", obs_internas: "", artigos: [], criado_em: new Date().toISOString() });
+      estado: "rascunho", obs_internas: "", info_cliente: "", artigos: [], criado_em: new Date().toISOString() });
     ED.novo = true;
   }
   const f = $("#formOrc"); f.reset(); $("#orcErro").textContent = ""; $("#orcInfo").textContent = "";
-  ["cliente", "contacto", "telefone", "email", "morada", "obs_internas"].forEach((k) => { f[k].value = ED[k] ?? ""; });
+  ["cliente", "contacto", "telefone", "email", "morada", "obs_internas", "info_cliente"].forEach((k) => { f[k].value = ED[k] ?? ""; });
   opcoesComerciais($("#orcComercial"), ED.comercial_id);
   preencherSelectCliOrc();
   const c = ED.cliente_id ? clientes.find((x) => x.id === ED.cliente_id) : null;
@@ -1908,7 +1908,8 @@ function desenharOrcArtigos() {
       <label>Acabamento <textarea data-k="acabamento" rows="2" placeholder="código e observações do acabamento">${esc(a.acabamento)}</textarea></label>
       <div class="orc-est">
         <label class="chk"><input type="checkbox" data-k="estampado" ${a.estampado ? "checked" : ""}> Estampado</label>
-        <label class="orc-link ${a.estampado ? "" : "hidden"}">Link da imagem (OneDrive) <input data-k="estampado_link" type="url" value="${esc(a.estampado_link)}" placeholder="https://…"></label>
+        <label class="orc-ref ${a.estampado ? "" : "hidden"}">Referência do estampado <input data-k="estampado_ref" value="${esc(a.estampado_ref || "")}" placeholder="ex.: EST-123"></label>
+        <label class="orc-link ${a.estampado ? "" : "hidden"}">Link da imagem ou foto (OneDrive) <input data-k="estampado_link" type="url" value="${esc(a.estampado_link)}" placeholder="https://…"></label>
       </div>
       <label>Observações <small class="muted">(aparecem no orçamento)</small> <textarea data-k="obs" rows="2">${esc(a.obs)}</textarea></label>
       <div class="orc-cores"><b>Cores pedidas</b>
@@ -1928,7 +1929,7 @@ $("#orcArtigos").addEventListener("input", (ev) => {
     const k = el.dataset.k;
     a[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? nz(el.value) : el.value;
     if (k === "descricao") card.querySelector(".orc-art-t").textContent = el.value || "Novo artigo";
-    if (k === "estampado") card.querySelector(".orc-link").classList.toggle("hidden", !el.checked);
+    if (k === "estampado") { card.querySelector(".orc-link").classList.toggle("hidden", !el.checked); card.querySelector(".orc-ref").classList.toggle("hidden", !el.checked); }
   } else if (el.dataset.esp) { const c = a.cores.find((x) => x.id === el.dataset.esp); if (c) c.cor_nome = el.value; }
 });
 $("#orcArtigos").addEventListener("change", (ev) => {
@@ -2015,7 +2016,7 @@ function desenharOrcPrecos() {
         ${am && am.preco !== null && am.preco !== undefined ? `<span class="orc-tab">Tabela da amostra: ${eurTxt(am.preco, am.preco_unidade)}</span>` : ""}</div>
       ${carac ? `<div class="orc-p-info">${esc(carac)}</div>` : ""}
       ${a.acabamento ? `<div class="orc-p-info"><b>Acabamento:</b> ${esc(a.acabamento).replace(/\n/g, "<br>")}</div>` : ""}
-      ${a.estampado ? `<div class="orc-p-info"><b>Estampado:</b> ${a.estampado_link ? `<a href="${esc(a.estampado_link)}" target="_blank" rel="noopener noreferrer">ver imagem (OneDrive)</a>` : "<span class='muted'>sem link</span>"}</div>` : ""}
+      ${a.estampado ? `<div class="orc-p-info"><b>Estampado:</b> ${a.estampado_ref ? esc(a.estampado_ref) + " · " : ""}${a.estampado_link ? `<a href="${esc(a.estampado_link)}" target="_blank" rel="noopener noreferrer">ver imagem (OneDrive)</a>` : "<span class='muted'>sem link</span>"}</div>` : ""}
       ${a.obs ? `<div class="orc-p-info"><b>Obs.:</b> ${esc(a.obs).replace(/\n/g, "<br>")}</div>` : ""}
       ${a.cores.map((c, j) => `<div class="orc-p-cor" data-c="${c.id}">
         <div class="orc-p-nome"><b>${i + 1}.${j + 1}</b> ${esc(nomeCor(c))}</div>
@@ -2116,7 +2117,7 @@ $("#orcComercial").addEventListener("change", () => { /* o comercial escolhido f
 function lerFormOrc() {
   const f = $("#formOrc");
   ED.cliente = f.cliente.value.trim(); ED.contacto = f.contacto.value.trim(); ED.telefone = f.telefone.value.trim();
-  ED.email = f.email.value.trim(); ED.morada = f.morada.value.trim(); ED.obs_internas = f.obs_internas.value.trim();
+  ED.email = f.email.value.trim(); ED.morada = f.morada.value.trim(); ED.obs_internas = f.obs_internas.value.trim(); ED.info_cliente = f.info_cliente.value.trim();
   ED.comercial_id = $("#orcComercial").value || null; ED.comercial = comNome(ED.comercial_id) || "";
 }
 function validarOrc(submeter) {
@@ -2145,11 +2146,11 @@ async function guardarOrc({ submeter = false, silencioso = false } = {}) {
   let estado = ED.estado; if (submeter && estado === "rascunho") estado = "submetido";
   if (orcSujo && (estado === "aprovado" || estado === "enviado")) estado = "submetido"; // alterações: novas aprovações
   const row = { id: ED.id, cliente_id: ED.cliente_id || null, provisorio: !ED.cliente_id, cliente: ED.cliente, morada: ED.morada || null, contacto: ED.contacto || null,
-    telefone: ED.telefone || null, email: ED.email || null, comercial_id: ED.comercial_id, comercial: ED.comercial || null, obs_internas: ED.obs_internas || null, estado, atualizado_em: agora };
+    telefone: ED.telefone || null, email: ED.email || null, comercial_id: ED.comercial_id, comercial: ED.comercial || null, obs_internas: ED.obs_internas || null, info_cliente: ED.info_cliente || null, estado, atualizado_em: agora };
   if (anula) Object.assign(row, { aprov_comercial_por: null, aprov_comercial_em: null, aprov_orcamentista_por: null, aprov_orcamentista_em: null });
   const rowsA = ED.artigos.map((a, i) => ({ id: a.id, orcamento_id: ED.id, posicao: i, amostra_id: a.amostra_id || null, referencia: String(a.referencia || "").trim() || null, descricao: String(a.descricao).trim(),
     tipo_malha: String(a.tipo_malha || "").trim() || null, composicao: String(a.composicao || "").trim() || null, gramagem: nz(a.gramagem), largura_cm: nz(a.largura_cm),
-    acabamento: String(a.acabamento || "").trim() || null, estampado: !!a.estampado, estampado_link: a.estampado ? (String(a.estampado_link || "").trim() || null) : null,
+    acabamento: String(a.acabamento || "").trim() || null, estampado: !!a.estampado, estampado_ref: a.estampado ? (String(a.estampado_ref || "").trim() || null) : null, estampado_link: a.estampado ? (String(a.estampado_link || "").trim() || null) : null,
     obs: String(a.obs || "").trim() || null, preco_unidade: a.preco_unidade || "m" }));
   const rowsC = ED.artigos.flatMap((a) => a.cores.map((c, j) => ({ id: c.id, artigo_id: a.id, posicao: j, tipo: c.tipo, cor_nome: c.tipo === "especifica" ? (String(c.cor_nome || "").trim() || null) : null,
     preco_min: nz(c.preco_min), preco_max: nz(c.preco_max), preco_final: nz(c.preco_final), incluir: !!c.incluir })));
@@ -2172,9 +2173,27 @@ async function guardarOrc({ submeter = false, silencioso = false } = {}) {
 }
 $("#formOrc").addEventListener("submit", async (ev) => { ev.preventDefault(); await guardarOrc(); });
 $("#btnOrcSubmeter").onclick = async () => {
-  if (ED.estado !== "rascunho" && !confirm("O orçamento já foi submetido. Guardar as alterações?")) return;
-  const ok = await guardarOrc({ submeter: true }); if (!ok) return;
-  toast("Submetido: o orçamentista pode agora definir os preços"); $("#modalOrc").close();
+  const btn = $("#btnOrcSubmeter"), erro = (m) => { $("#orcErro").textContent = m; };
+  const d = destinosOrc();
+  if (d.invalidos.length) return erro("Email inválido nas cópias: " + d.invalidos.join(", "));
+  const primeira = ED.estado === "rascunho"; // o aviso por email só segue na primeira submissão
+  if (!primeira && !confirm("O orçamento já foi submetido. Guardar as alterações? (não é enviado novo aviso por email)")) return;
+  btn.disabled = true; const txt = btn.textContent; btn.textContent = "A submeter…";
+  try {
+    const ok = await guardarOrc({ submeter: true }); if (!ok) return;
+    const o = ED; let aviso = "";
+    if (primeira) try { // aviso por email à equipa, com o PDF provisório ("Aguarda indicação de preços")
+      const assunto = `Pedido de orçamento ${numOrc(o)} – ${o.cliente}`;
+      const mensagem = `Foi criado um pedido de orçamento.\n\nCliente: ${o.cliente}${o.comercial ? "\nComercial: " + o.comercial : ""}\nArtigos: ${o.artigos.length}\n\nEm anexo segue o PDF provisório, que aguarda indicação de preços (orçamentista).`;
+      const { data, error } = await db.functions.invoke("enviar-email-orcamento", {
+        body: { tipo: "pedido", orcamento_id: o.id, copias: d.copias, enviar_cliente: false, obs_internas: o.obs_internas || "", comercial: o.comercial || "", assunto, mensagem,
+          pdf_nome: nomePdfOrc(o).replace("Orcamento-", "Pedido-orcamento-"), pdf_base64: pdfBase64(pdfOrcamento(o, true)) },
+      });
+      if (error || !data || !data.ok) aviso = (error ? await erroFuncao(error) : (data && data.erro) || "falha no envio");
+      else try { localStorage.setItem(ORC_COPIAS_KEY, $("#orcCopias").value.trim()); } catch { /* ignora */ }
+    } catch (e) { aviso = String(e.message || e); }
+    toast(!primeira ? "Alterações guardadas" : aviso ? "Submetido, mas o email não foi enviado: " + aviso : "Submetido: email enviado à equipa e orçamentista pode definir os preços"); $("#modalOrc").close();
+  } finally { btn.disabled = false; btn.textContent = txt; }
 };
 async function aprovarOrc(papel) {
   const erro = (m) => { $("#orcErro").textContent = m; };
@@ -2199,7 +2218,7 @@ async function aprovarOrc(papel) {
 /* ---------- PDF ---------- */
 const nomePdfOrc = (o) => "Orcamento-" + numOrc(o).replace("/", "-") + "-" + o.cliente.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" +
   new Date().toISOString().slice(0, 10) + ".pdf";
-function pdfOrcamento(o) {
+function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (todas as cores, sem preços)
   const pdf = novoPdf(), { W, H } = pdf, M = 36, CW = W - 2 * M;
   const BLUE = [16, 62, 98], NAVY = [31, 42, 68], CLARO = [233, 234, 237], ZEBRA = [244, 246, 249], BR = [255, 255, 255], CINZA = [107, 114, 128], LINHA = [209, 213, 219];
   const cli = dadosCliente(o);
@@ -2213,7 +2232,7 @@ function pdfOrcamento(o) {
   const lh = CW * window.LOGO_PDF.h / window.LOGO_PDF.w, HB = M + lh;
   pdf.desenharImagem(M, M, CW, lh); pdf.rect(M, HB, CW, 3, BLUE);
   y = HB + 40; topo = HB;
-  pdf.texto(M, y, "Orçamento", { sz: 21, neg: true, serif: true, c: BLUE });
+  pdf.texto(M, y, prov ? "Pedido de orçamento" : "Orçamento", { sz: 21, neg: true, serif: true, c: BLUE });
   pdf.texto(W - M, y, numOrc(o) + "  ·  " + new Date().toLocaleDateString("pt-PT"), { sz: 10.5, c: CINZA, dir: true });
   pdf.rect(M, y + 9, 44, 3, BLUE); y += 30;
   // cliente
@@ -2231,11 +2250,11 @@ function pdfOrcamento(o) {
   });
   y += hCli + 22;
   // um quadro por artigo: 1. artigo  →  1.1 cor + preço, 1.2 cor + preço…
-  const arts = o.artigos.map((a) => ({ a, cs: a.cores.filter((c) => c.incluir && c.preco_final !== null && c.preco_final !== undefined) })).filter((x) => x.cs.length);
+  const arts = o.artigos.map((a) => ({ a, cs: a.cores.filter((c) => prov || (c.incluir && c.preco_final !== null && c.preco_final !== undefined)) })).filter((x) => x.cs.length);
   const LBL = 74, PADI = 10, colW = (CW - 2 * PADI) / 2;
   arts.forEach(({ a, cs }, i) => {
     const pares = [["Tipo de malha", a.tipo_malha], ["Composição", a.composicao], ["Gramagem", a.gramagem !== null && a.gramagem !== undefined ? numPT(a.gramagem) + " g/m²" : ""],
-      ["Largura", a.largura_cm !== null && a.largura_cm !== undefined ? numPT(a.largura_cm) + " cm" : ""], ["Estampado", a.estampado ? "Sim" : ""]].filter((p) => p[1]);
+      ["Largura", a.largura_cm !== null && a.largura_cm !== undefined ? numPT(a.largura_cm) + " cm" : ""], ["Estampado", a.estampado ? "Sim" + (a.estampado_ref ? " · Ref. " + a.estampado_ref : "") : ""]].filter((p) => p[1]);
     const linhasPar = []; for (let k = 0; k < pares.length; k += 2) {
       const dupla = pares.slice(k, k + 2).map(([r, v]) => ({ r, ls: pdf.quebrar(v, colW - LBL - 6, 9.5, false) }));
       linhasPar.push({ dupla, h: Math.max(...dupla.map((d) => d.ls.length)) * 12 + 3 });
@@ -2261,12 +2280,22 @@ function pdfOrcamento(o) {
       pdf.linha(M, y, M + CW, y, LINHA, 0.5);
       pdf.texto(M + PADI, y + 16, `${i + 1}.${j + 1}`, { sz: 10, neg: true, c: BLUE });
       pdf.texto(M + PADI + 34, y + 16, nomeCor(c), { sz: 10.5, c: NAVY });
-      pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, a.preco_unidade), { sz: 11, neg: true, c: BLUE, dir: true });
+      if (prov) pdf.texto(W - M - PADI, y + 16, "Aguarda indicação de preços", { sz: 9.5, c: CINZA, dir: true }); else pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, a.preco_unidade), { sz: 11, neg: true, c: BLUE, dir: true });
       y += 24;
     });
     pdf.caixa(M, y0, CW, y - y0, BLUE, 0.9);
     y += 16;
   });
+  // informações gerais para o cliente (não específicas de um artigo)
+  const infoC = String(o.info_cliente || "").trim();
+  if (infoC) {
+    const ls = infoC.split("\n").flatMap((t) => pdf.quebrar(t || " ", CW - 2 * 14 - 5, 10, false)), h = 34 + ls.length * 13 + 8;
+    if (y + h > lim && y > topo + 5) novaPagina();
+    pdf.rect(M, y, CW, h, CLARO); pdf.rect(M, y, 5, h, BLUE);
+    pdf.texto(M + 18, y + 22, "Informações gerais", { sz: 11.5, neg: true, serif: true, c: BLUE });
+    ls.forEach((t, k) => pdf.texto(M + 18, y + 40 + k * 13, t, { sz: 10, c: NAVY }));
+    y += h + 12;
+  }
   // rodapé em todas as páginas
   const total = pdf.n(), pt = (t, x, dirx) => {
     const px = dirx ? x - pdf.larg(t, 8) : x;

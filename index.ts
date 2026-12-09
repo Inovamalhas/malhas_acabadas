@@ -39,7 +39,9 @@ export async function handler(req: Request): Promise<Response> {
     if (!u.ok) return json({ erro: "Sessão inválida. Volte a entrar na app." }, 401);
     const user = await u.json();
 
-    const { orcamento_id, assunto, mensagem, copias, enviar_cliente, pdf_base64, pdf_nome, obs_internas, comercial } = await req.json();
+    const { orcamento_id, assunto, mensagem, copias, enviar_cliente: enviar_cliente_in, pdf_base64, pdf_nome, obs_internas, comercial, tipo } = await req.json();
+    const pedido = tipo === "pedido"; // aviso de pedido criado (PDF provisório, sem preços): só equipa, sem exigir aprovações
+    const enviar_cliente = !pedido && !!enviar_cliente_in;
     if (!UUID.test(String(orcamento_id))) return json({ erro: "Orçamento inválido." }, 400);
     if (!assunto || !mensagem || String(mensagem).length > 8000 || String(assunto).length > 200) {
       return json({ erro: "Assunto ou mensagem em falta (ou demasiado longos)." }, 400);
@@ -62,7 +64,7 @@ export async function handler(req: Request): Promise<Response> {
     const linhas = r.ok ? await r.json() : [];
     if (!linhas.length) return json({ erro: "Orçamento não encontrado." }, 404);
     const o = linhas[0];
-    if (!o.aprov_comercial_em || !o.aprov_orcamentista_em) {
+    if (!pedido && (!o.aprov_comercial_em || !o.aprov_orcamentista_em)) {
       return json({ erro: "O orçamento ainda não está aprovado pelo comercial e pelo orçamentista." }, 400);
     }
     const destinoCliente = String(o.email ?? "").trim();
@@ -104,7 +106,7 @@ export async function handler(req: Request): Promise<Response> {
     if (equipa.length) {
       const nomeU = String(user?.user_metadata?.nome ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "").trim();
       const quem = nomeU ? `${nomeU} (${user?.email ?? ""})` : String(user?.email ?? "utilizador desconhecido");
-      const aprov = [
+      const aprov = pedido ? ["Estado: aguarda indicação de preços (orçamentista)."] : [
         `Aprovado pelo comercial: ${o.aprov_comercial_por ?? ""} · ${fmtData(o.aprov_comercial_em)}`,
         `Aprovado pelo orçamentista: ${o.aprov_orcamentista_por ?? ""} · ${fmtData(o.aprov_orcamentista_em)}`,
       ];
@@ -114,7 +116,7 @@ export async function handler(req: Request): Promise<Response> {
       const htmlInt = `<div style="max-width:600px">${paraHtml(String(mensagem))}</div>` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">INFORMAÇÃO INTERNA</b> <i>(não enviada ao cliente)</i><br>${linhasInt.map((l) => esc(l)).join("<br>")}${obsInt ? `<br><br><b>Observações internas:</b><br>${esc(obsInt).replace(/\n/g, "<br>")}` : ""}</td></tr></table>`;
       const paraEquipa: Record<string, unknown> = {
-        from, to: equipa, subject: `[Cópia interna] ${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,
+        from, to: equipa, subject: `${pedido ? "" : "[Cópia interna] "}${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,
       };
       if (user?.email) paraEquipa.reply_to = user.email;
       const r2 = await enviar(paraEquipa);
@@ -129,7 +131,7 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     // 3) registar o envio
-    await rest(`orcamentos?id=eq.${orcamento_id}`, {
+    if (!pedido) await rest(`orcamentos?id=eq.${orcamento_id}`, {
       method: "PATCH",
       body: JSON.stringify({ estado: "enviado", email_enviado_em: new Date().toISOString(), email_erro: null }),
     });

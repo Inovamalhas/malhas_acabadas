@@ -383,3 +383,8 @@ create policy "orcamentos_autenticados"         on public.orcamentos         for
 create policy "orcamentos_artigos_autenticados" on public.orcamentos_artigos for all to authenticated using (true) with check (true);
 create policy "orcamentos_cores_autenticados"   on public.orcamentos_cores   for all to authenticated using (true) with check (true);
 notify pgrst, 'reload schema';
+
+-- v13: informações gerais para o cliente (orçamento) e referência do estampado (artigo)
+alter table public.orcamentos add column if not exists info_cliente text;
+alter table public.orcamentos_artigos add column if not exists estampado_ref text;
+notify pgrst, 'reload schema';

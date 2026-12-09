@@ -413,3 +413,12 @@ label.obs-int.obs-box textarea{background:#fff;border-color:#c2410c}
 label.chk.orc-e-lin{white-space:normal;flex-wrap:nowrap;align-items:flex-start}
 label.chk.orc-e-lin span{flex:1;min-width:0}
 .orc-ap{box-sizing:border-box;width:100%}
+
+/* PC: quadros de registo mais largos em todos os menus */
+@media(min-width:900px){
+  dialog#modal,dialog#modalArt,dialog#modalAmo,dialog#modalCar,dialog#modalOrc,dialog#modalCli,dialog#modalClientes{width:min(1080px,94vw)}
+  dialog#modalOrc{width:min(1180px,95vw)}
+  dialog .grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  .orc-art .grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+}
+.orc-est .orc-ref{flex:0 1 220px;min-width:160px}

@@ -507,12 +507,14 @@
         <button type="button" class="btn primary" id="btnOrcAddAmostra">+ Artigo de amostra</button>
         <button type="button" class="btn" id="btnOrcAddNovo">+ Novo artigo</button>
       </div>
+      <label class="obs-box">ℹ️ Informações gerais para o cliente <small class="muted">— aparecem no PDF do orçamento (condições, prazos, validade…); não são específicas de um artigo</small>
+        <textarea name="info_cliente" rows="3" placeholder="ex.: Preços válidos 30 dias. Prazo de entrega a confirmar…"></textarea></label>
       <label class="obs-int obs-box">🔒 Observações INTERNAS <small class="muted">— o cliente NÃO vê; só a equipa (email interno)</small>
         <textarea name="obs_internas" rows="2"></textarea></label>
     </fieldset>
 
     <fieldset class="fs orc2">
-      <legend>2 · Preços (orçamentista) e ajuste final (comercial)</legend>
+      <legend>2 · Preços e ajuste final</legend>
       <p class="muted">O orçamentista define o <b>mínimo</b> e o <b>máximo</b> de cada cor. O comercial ajusta o preço final com − / + ou deslizando: nunca abaixo do mínimo, mas pode ir acima do máximo.</p>
       <div id="orcPrecos"></div>
     </fieldset>
