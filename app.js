@@ -713,17 +713,19 @@ function lerCfgEtq() {
   } catch { /* ignora */ }
 }
 
-// referência, artigo, acabamento, largura, gramagem + QR
+// etiqueta: logotipo grande à esquerda | dados alinhados (referência, artigo, malha, g, l, cor, acabamento) | QR pequeno à direita
 function celulaEtq(am, c) {
   const pad = Math.min(3, Math.max(1.5, c.h * 0.07)); // folha sem margem: folga interior para o corte/desvio da impressora
-  const qr = Math.max(10, Math.min(c.h - 2 * pad, c.w * 0.42)); // QR o maior possível
-  const f1 = Math.min(20, Math.max(8, c.h * 0.36)), f2 = Math.min(11, Math.max(5.5, c.h * 0.235)), logo = Math.min(13, Math.max(8.5, c.h * 0.24));
-  const l = (rot, v, un = "") => (v === null || v === undefined || v === "" ? "" : `<div class="etq-linha"><b>${rot}</b> ${esc(numPT(v, 2))}${un}</div>`);
-  return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;padding:${pad}mm ${pad + 0.5}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt;--logo:${logo}mm">
-    <div class="etq-txt"><div class="etq-cab">${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}<div class="etq-cabtxt"><div class="etq-ref">${esc(am.referencia)}</div>
-        <div class="etq-desc">${esc(am.descricao || "")}</div></div></div>
-      ${am.composicao ? `<div class="etq-linha etq-comp"><b>Composição:</b> ${esc(am.composicao)}</div>` : ""}
-      ${l("Gramagem:", am.gramagem, " g/m²")}${l("Largura:", am.largura_cm, " cm")}</div>
+  const inner = c.h - 2 * pad, linha = inner / 7.5; // 7 linhas fixas (a da referência vale 1,5): o que falta não desloca as outras
+  const qr = Math.max(9, Math.min(inner * 0.8, c.w * 0.26, 28)), logoH = Math.min(inner * 0.75, (c.w * 0.2) / 0.8); // logotipo e QR equilibrados
+  const f1 = Math.min(13, Math.max(6.5, linha * 2.5)), f2 = Math.min(10, Math.max(5, linha * 2));
+  const t = (v) => (v === null || v === undefined || String(v).trim() === "" ? "" : esc(String(v).trim()));
+  const n = (v) => (v === null || v === undefined || v === "" ? "" : esc(numPT(v, 2)));
+  const ln = (rot, v) => `<div class="etq-l">${v ? (rot ? rot + " " : "") + v : ""}</div>`;
+  return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;padding:${pad}mm ${pad + 0.5}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt;--logoh:${logoH}mm;--inner:${inner}mm">
+    ${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}
+    <div class="etq-grelha"><div class="etq-l etq-ref">${t(am.referencia)}</div>
+      ${ln("", t(am.descricao))}${ln("malha:", t(am.ligamento))}${ln("g:", n(am.gramagem) && n(am.gramagem) + " g/m²")}${ln("l:", n(am.largura_cm) && n(am.largura_cm) + " cm")}${ln("", t(am.cores))}${ln("", t(am.acabamento))}</div>
     <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;
 }
 function paginasEtq(c) {

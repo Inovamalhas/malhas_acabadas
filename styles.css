@@ -445,3 +445,11 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 .imp-bloco.aviso{border-color:#ea580c;background:#fff7ed}.imp-bloco.erro{border-color:#b91c1c;background:#fef2f2}.imp-bloco.ok{border-color:#16a34a;background:#f0fdf4}
 .imp-bloco ul{margin:.3rem 0;padding-left:1.1rem;max-height:220px;overflow:auto}
 .imp-tab{width:100%;border-collapse:collapse;margin:.4rem 0;font-size:14px}.imp-tab th,.imp-tab td{border-bottom:1px solid #fed7aa;padding:.25rem .4rem;text-align:left}
+
+/* v17: etiqueta – logotipo grande à esquerda, dados alinhados, QR pequeno à direita */
+.etq{gap:2.5mm}
+.etq .etq-logo{height:var(--logoh);width:auto;max-width:34%;object-fit:contain;flex:none;margin:0}
+.etq-grelha{flex:1;min-width:0;height:var(--inner);display:grid;grid-template-rows:1.5fr repeat(6,1fr);align-items:center}
+.etq-l{font-size:var(--f2);line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}
+.etq-l.etq-ref{font-size:var(--f1);font-weight:700;line-height:1}
+.etq-qr{margin-left:auto}
