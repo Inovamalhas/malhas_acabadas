@@ -154,3 +154,14 @@ Substituir `index.html`? (não mudou) → substituir `app.js`, `styles.css`, `sw
 
 ## Versão 14 – Etiquetas 14 por folha
 Folha A4 com 14 etiquetas (2 × 7, 105 × 42,4 mm) sem margem; tamanhos de letra, logo e QR ajustados. Substituir `index.html`, `app.js`, `styles.css`, `sw.js`. Ao imprimir: escala 100 % (sem "ajustar à página") e margens "nenhuma".
+
+## Versão 15 – Orçamentos
+
+Novo menu **Orçamentos** (comercial → orçamentista → aprovação dos dois → envio).
+
+**Para atualizar (por esta ordem):**
+1. Supabase → SQL Editor → executar `migracao_v12.sql` (cria `orcamentos`, `orcamentos_artigos`, `orcamentos_cores`).
+2. Supabase → Edge Functions → criar `enviar-email-orcamento` com o conteúdo de `supabase/functions/enviar-email-orcamento/index.ts` (usa os mesmos segredos: RESEND_API_KEY, EMAIL_FROM, opcional EMAIL_BCC).
+3. GitHub → substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `schema.sql`, `README.md` e recarregar a app (Ctrl+F5).
+
+**Como funciona:** 1) o comercial escolhe cliente (da lista ou novo/provisório), adiciona artigos (de amostras ou novos) e marca as cores (Branco, 1/2 Branco, Cores Claras, Cores Escuras, Branco Óptico, Cores específicas), com acabamento, estampado (link OneDrive) e observações → "Submeter para preços". 2) o orçamentista define mínimo e máximo por cor; o comercial ajusta o preço final com − / + ou deslizando (nunca abaixo do mínimo; pode passar o máximo). 3) Selecionam-se as linhas a enviar (só com preço final), aprovam os dois e envia-se: PDF com papel timbrado, numerado (1., 1.1, 1.2…), por email para o utilizador, geral@ e joao.castro@ (o cliente só recebe se marcado). Alterar o orçamento anula as aprovações.

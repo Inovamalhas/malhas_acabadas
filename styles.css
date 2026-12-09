@@ -363,3 +363,53 @@ label.obs-int.obs-box textarea{background:#fff;border-color:#c2410c}
 
 .etq-cab{gap:2.5mm}
 .etq-txt{gap:1mm}
+
+/* ---------- v15: orçamentos ---------- */
+.fs.orc1{--c:#2563eb}.fs.orc2{--c:#7c3aed}.fs.orc3{--c:#16a34a}
+.orc-estado{margin:.3rem 0 .5rem;padding:.5rem .7rem;border-radius:8px;background:#f3f4f6;border-left:6px solid #6b7280;font-size:14px}
+.orc-estado.est-submetido{background:#eff6ff;border-color:#2563eb}.orc-estado.est-aprovado{background:#f0fdf4;border-color:#16a34a}.orc-estado.est-enviado{background:#e8eef4;border-color:#103e62}
+.badge.orc-rascunho{--c:#6b7280}.badge.orc-submetido{--c:#2563eb}.badge.orc-aprovado{--c:#16a34a}.badge.orc-enviado{--c:#103e62}
+.card.orc{cursor:pointer;border-left:10px solid var(--c);--c:#6b7280;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 8%,#fff),#fff 45%)}
+.card.orc.est-rascunho{--c:#6b7280}.card.orc.est-submetido{--c:#2563eb}.card.orc.est-aprovado{--c:#16a34a}.card.orc.est-enviado{--c:#103e62}
+.card.orc .ref{font-size:1.15rem;color:#103e62}.orc-num{color:#103e62}
+.card.orc .carac span{background:#e0ecf5;border-color:#a9c6dc;color:#103e62;font-weight:600}
+.orc-sub{margin:.8rem 0 .3rem;color:#103e62;font-size:1rem}
+.orc-art{border:2px solid #bfdbfe;background:#fff;border-radius:10px;padding:.4rem .7rem .6rem;margin:.6rem 0}
+.orc-art-h{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:1.05rem;color:#103e62}
+.orc-est{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:flex-end}
+.orc-est .orc-link{flex:1;min-width:220px}
+.orc-cores{margin-top:.5rem;padding:.5rem .6rem;border-radius:8px;background:#eff6ff}
+.orc-chks{display:flex;flex-wrap:wrap;gap:.4rem .6rem;margin-top:.3rem}
+.orc-chk{display:inline-flex;align-items:center;gap:.4rem;border:2px solid #cbd5e1;border-radius:999px;padding:.3rem .8rem;background:#fff;cursor:pointer}
+.orc-chk.on{border-color:#2563eb;background:#dbeafe;font-weight:600}
+.orc-chk input{width:auto;transform:scale(1.2)}
+.orc-esp{margin-top:.5rem;display:grid;gap:.4rem}
+.orc-esp-l{display:flex;gap:.4rem}.orc-esp-l input{flex:1}
+.orc-p-art{border:2px solid #ddd6fe;background:#fff;border-radius:10px;padding:.5rem .7rem;margin:.6rem 0}
+.orc-p-h{font-size:1.05rem;color:#4c1d95;display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline}
+.orc-tab{font-size:12px;background:#ede9fe;color:#5b21b6;border-radius:999px;padding:.1rem .6rem}
+.orc-p-info{font-size:13px;color:#4b5563;margin:.15rem 0}
+.orc-p-cor{display:grid;grid-template-columns:1fr 1fr;gap:.4rem .8rem;padding:.55rem 0;border-top:1px dashed #ddd6fe;align-items:end}
+.orc-p-nome{grid-column:1/-1;font-size:1rem;color:#1f2a44}
+.orc-p-cor .orc-ajuste{grid-column:1/-1}
+.orc-ajuste{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.45rem .6rem;border-radius:8px;background:#f3f4f6;border:2px solid #d1d5db}
+.orc-ajuste.ok{background:#f0fdf4;border-color:#16a34a}.orc-ajuste.acima{background:#fff7ed;border-color:#ea580c}.orc-ajuste.off{font-size:13px}
+.orc-ajuste .orc-rot{font-weight:700;font-size:13px}
+.orc-ajuste input[type=range]{flex:1;min-width:140px;accent-color:#7c3aed;padding:0}
+.orc-ajuste .btn.small{min-width:2.4rem;font-size:1.1rem;font-weight:700}
+.orc-val{min-width:7.5rem;text-align:right}.orc-aviso{color:#c2410c;font-weight:700}
+.orc-e-art{margin:.5rem 0;padding:.4rem .6rem;border:2px solid #bbf7d0;border-radius:10px;background:#fff}
+.orc-e-lin{display:flex;align-items:center;gap:.5rem;padding:.25rem 0}.orc-e-lin input{width:auto;transform:scale(1.25)}.orc-e-lin.sem{opacity:.6}
+.orc-sel-n{margin:.4rem 0}
+.orc-aprov{display:grid;gap:.5rem;margin:.6rem 0}
+.orc-ap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;padding:.5rem .7rem;border-radius:8px;background:#f3f4f6;border:2px solid #d1d5db}
+.orc-ap.ok{background:#f0fdf4;border-color:#16a34a}
+.orc-dest{margin-top:.6rem;padding-top:.5rem;border-top:1px dashed #86efac}
+@media(max-width:640px){.orc-val{min-width:0;flex:1}.orc-ajuste input[type=range]{min-width:100px}}
+.orc-e-lin,.orc-ap{max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;flex-wrap:wrap}
+.orc-e-lin span,.orc-ap span{min-width:0;overflow-wrap:anywhere}
+.orc-e-lin input[type=checkbox]{flex:0 0 auto}
+.orc-ap .btn{max-width:100%}
+label.chk.orc-e-lin{white-space:normal;flex-wrap:nowrap;align-items:flex-start}
+label.chk.orc-e-lin span{flex:1;min-width:0}
+.orc-ap{box-sizing:border-box;width:100%}

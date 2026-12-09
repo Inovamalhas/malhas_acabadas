@@ -1,12 +1,10 @@
-// Função do Supabase: envia o pedido de cartazes (PDF em anexo).
+// Função do Supabase: envia o ORÇAMENTO (PDF em anexo).
 // - Só aceita pedidos de utilizadores com sessão válida (login na app).
-// - O cliente (lido da base de dados) recebe um email só para ele, sem observações internas.
-//   O utilizador que envia + cópias extra (validadas, máx. 6) recebem um segundo email, igual + observações internas.
-// - Envia através do Resend (https://resend.com). Segredos configurados no Supabase:
-//     RESEND_API_KEY  (obrigatório)  chave API do Resend
-//     EMAIL_FROM      (obrigatório)  ex.: Inova Malhas <comercial@inovamalhas.pt>  (domínio verificado no Resend)
-//     EMAIL_BCC       (opcional)     cópia oculta adicional
-// As respostas do cliente vão para o email do utilizador que enviou (reply_to).
+// - Só envia se o orçamento estiver aprovado pelo comercial E pelo orçamentista (verificado na base de dados).
+// - O utilizador que envia + cópias (ex.: geral@inovamalhas.pt, joao.castro@inovamalhas.pt; máx. 8) recebem um email
+//   "[Cópia interna]" com o PDF e as observações internas.
+// - O cliente só recebe o email (sem observações internas) se "enviar_cliente" for verdadeiro.
+// Segredos no Supabase (os mesmos da função de cartazes): RESEND_API_KEY, EMAIL_FROM, EMAIL_BCC (opcional)
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -27,6 +25,7 @@ function paraHtml(texto: string) {
   });
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111827">${blocos.join("")}</div>`;
 }
+const fmtData = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon" }) : "");
 
 export async function handler(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -36,46 +35,47 @@ export async function handler(req: Request): Promise<Response> {
     const auth = req.headers.get("Authorization") ?? "";
     const apikey = req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 
-    // 1) quem chama tem de ter uma sessão válida
     const u = await fetch(`${base}/auth/v1/user`, { headers: { Authorization: auth, apikey } });
     if (!u.ok) return json({ erro: "Sessão inválida. Volte a entrar na app." }, 401);
     const user = await u.json();
 
-    const { pedido_id, assunto, mensagem, copias, pdf_base64, pdf_nome, obs_internas, comercial } = await req.json();
-    if (!UUID.test(String(pedido_id))) return json({ erro: "Pedido inválido." }, 400);
+    const { orcamento_id, assunto, mensagem, copias, enviar_cliente, pdf_base64, pdf_nome, obs_internas, comercial } = await req.json();
+    if (!UUID.test(String(orcamento_id))) return json({ erro: "Orçamento inválido." }, 400);
     if (!assunto || !mensagem || String(mensagem).length > 8000 || String(assunto).length > 200) {
       return json({ erro: "Assunto ou mensagem em falta (ou demasiado longos)." }, 400);
     }
-
     const b64 = String(pdf_base64 ?? "");
     if (!b64 || b64.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return json({ erro: "PDF em falta ou inválido." }, 400);
-    const nomePdf = String(pdf_nome ?? "pedido-cartazes.pdf").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "pedido-cartazes.pdf";
+    const nomePdf = String(pdf_nome ?? "orcamento.pdf").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "orcamento.pdf";
     const obsInt = String(obs_internas ?? "").trim();
     const com = String(comercial ?? "").trim().slice(0, 120);
     if (obsInt.length > 4000) return json({ erro: "Observações internas demasiado longas." }, 400);
     const extra = Array.isArray(copias) ? copias.map((e) => String(e).trim()).filter(Boolean) : [];
-    if (extra.length > 6 || extra.some((e) => !EMAIL.test(e))) return json({ erro: "Emails de cópia inválidos (máximo 6)." }, 400);
+    if (extra.length > 8 || extra.some((e) => !EMAIL.test(e))) return json({ erro: "Emails de cópia inválidos (máximo 8)." }, 400);
 
-    // 2) ler o pedido com o token do utilizador (aplica-se a segurança RLS)
     const rest = (path: string, init: RequestInit = {}) =>
       fetch(`${base}/rest/v1/${path}`, {
         ...init,
         headers: { Authorization: auth, apikey, "Content-Type": "application/json", ...(init.headers ?? {}) },
       });
-    const r = await rest(`cartazes_pedidos?id=eq.${pedido_id}&select=id,email,cliente`);
+    const r = await rest(`orcamentos?id=eq.${orcamento_id}&select=id,seq,email,cliente,aprov_comercial_por,aprov_comercial_em,aprov_orcamentista_por,aprov_orcamentista_em`);
     const linhas = r.ok ? await r.json() : [];
-    if (!linhas.length) return json({ erro: "Pedido não encontrado." }, 404);
-    const destino = String(linhas[0].email ?? "").trim();
-    if (!EMAIL.test(destino)) return json({ erro: "O email do cliente não é válido." }, 400);
+    if (!linhas.length) return json({ erro: "Orçamento não encontrado." }, 404);
+    const o = linhas[0];
+    if (!o.aprov_comercial_em || !o.aprov_orcamentista_em) {
+      return json({ erro: "O orçamento ainda não está aprovado pelo comercial e pelo orçamentista." }, 400);
+    }
+    const destinoCliente = String(o.email ?? "").trim();
+    if (enviar_cliente && !EMAIL.test(destinoCliente)) return json({ erro: "O email do cliente não é válido." }, 400);
 
-    // 3) enviar
     const key = Deno.env.get("RESEND_API_KEY");
     const from = Deno.env.get("EMAIL_FROM");
     if (!key || !from) return json({ erro: "Envio de email não configurado (faltam RESEND_API_KEY / EMAIL_FROM no Supabase)." }, 500);
     const bcc = Deno.env.get("EMAIL_BCC");
     const minusc = (s: string) => s.toLowerCase();
     const equipa = [...new Set([user?.email, ...extra].filter((e): e is string => !!e && EMAIL.test(e)).map(minusc))]
-      .filter((e) => e !== minusc(destino));
+      .filter((e) => !enviar_cliente || e !== minusc(destinoCliente));
+    if (!enviar_cliente && !equipa.length) return json({ erro: "Sem destinatários." }, 400);
     const enviar = (corpo: Record<string, unknown>) =>
       fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -83,44 +83,57 @@ export async function handler(req: Request): Promise<Response> {
         body: JSON.stringify(corpo),
       });
     const anexos = [{ filename: nomePdf, content: b64 }];
-    // 3a) email ao cliente: SÓ o cliente, texto exato, sem observações internas
-    const paraCliente: Record<string, unknown> = {
-      from, to: [destino], subject: String(assunto), text: String(mensagem), html: paraHtml(String(mensagem)), attachments: anexos,
-    };
-    if (user?.email) paraCliente.reply_to = user.email;
-    if (bcc) paraCliente.bcc = [bcc];
-    const res = await enviar(paraCliente);
-    if (!res.ok) {
-      const detalhe = await res.text();
-      await rest(`cartazes_pedidos?id=eq.${pedido_id}`, { method: "PATCH", body: JSON.stringify({ email_erro: detalhe.slice(0, 500) }) });
-      return json({ erro: "O serviço de email recusou o envio: " + detalhe.slice(0, 300) }, 502);
+
+    // 1) email ao cliente (opcional): só o cliente, sem observações internas
+    if (enviar_cliente) {
+      const paraCliente: Record<string, unknown> = {
+        from, to: [destinoCliente], subject: String(assunto), text: String(mensagem), html: paraHtml(String(mensagem)), attachments: anexos,
+      };
+      if (user?.email) paraCliente.reply_to = user.email;
+      if (bcc) paraCliente.bcc = [bcc];
+      const res = await enviar(paraCliente);
+      if (!res.ok) {
+        const detalhe = await res.text();
+        await rest(`orcamentos?id=eq.${orcamento_id}`, { method: "PATCH", body: JSON.stringify({ email_erro: detalhe.slice(0, 500) }) });
+        return json({ erro: "O serviço de email recusou o envio: " + detalhe.slice(0, 300) }, 502);
+      }
     }
-    // 3b) email interno (utilizador + cópias): o mesmo texto e PDF + observações internas
+
+    // 2) email da equipa: o mesmo texto e PDF + comercial, aprovações e observações internas
     let aviso: string | null = null;
     if (equipa.length) {
       const nomeU = String(user?.user_metadata?.nome ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "").trim();
       const quem = nomeU ? `${nomeU} (${user?.email ?? ""})` : String(user?.email ?? "utilizador desconhecido");
-      const textoInt = String(mensagem) + ((obsInt || com) ? `\n\n----------------------------------------\nOBSERVAÇÕES INTERNAS (não enviadas ao cliente)\n${com ? `Comercial: ${com}\n` : ""}Pedido feito por: ${quem}${obsInt ? `\n${obsInt}` : ""}` : "");
-      // largura máx. 600 px (cabe numa folha A4 ao imprimir); tabela com borda tracejada azul da empresa
-      const caixaInt = (obsInt || com)
-        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">OBSERVAÇÕES INTERNAS</b> <i>(não enviadas ao cliente)</i><br>${com ? `<b>Comercial:</b> ${esc(com)}<br>` : ""}<b>Pedido feito por:</b> ${esc(quem)}${obsInt ? `<br><br>${esc(obsInt).replace(/\n/g, "<br>")}` : ""}</td></tr></table>` : "";
-      const htmlInt = `<div style="max-width:600px">${paraHtml(String(mensagem))}</div>` + caixaInt;
+      const aprov = [
+        `Aprovado pelo comercial: ${o.aprov_comercial_por ?? ""} · ${fmtData(o.aprov_comercial_em)}`,
+        `Aprovado pelo orçamentista: ${o.aprov_orcamentista_por ?? ""} · ${fmtData(o.aprov_orcamentista_em)}`,
+      ];
+      const dest = enviar_cliente ? `Enviado também ao cliente (${destinoCliente}).` : "NÃO foi enviado ao cliente (apenas à equipa).";
+      const linhasInt = [com ? `Comercial: ${com}` : "", `Enviado por: ${quem}`, ...aprov, dest].filter(Boolean);
+      const textoInt = String(mensagem) + `\n\n----------------------------------------\nINFORMAÇÃO INTERNA (não enviada ao cliente)\n${linhasInt.join("\n")}${obsInt ? `\n\nObservações internas:\n${obsInt}` : ""}`;
+      const htmlInt = `<div style="max-width:600px">${paraHtml(String(mensagem))}</div>` +
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">INFORMAÇÃO INTERNA</b> <i>(não enviada ao cliente)</i><br>${linhasInt.map((l) => esc(l)).join("<br>")}${obsInt ? `<br><br><b>Observações internas:</b><br>${esc(obsInt).replace(/\n/g, "<br>")}` : ""}</td></tr></table>`;
       const paraEquipa: Record<string, unknown> = {
         from, to: equipa, subject: `[Cópia interna] ${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,
       };
       if (user?.email) paraEquipa.reply_to = user.email;
       const r2 = await enviar(paraEquipa);
-      if (!r2.ok) aviso = "o email ao cliente foi enviado, mas a cópia interna falhou: " + (await r2.text()).slice(0, 200);
+      if (!r2.ok) {
+        const det = (await r2.text()).slice(0, 300);
+        if (!enviar_cliente) {
+          await rest(`orcamentos?id=eq.${orcamento_id}`, { method: "PATCH", body: JSON.stringify({ email_erro: det }) });
+          return json({ erro: "O serviço de email recusou o envio: " + det }, 502);
+        }
+        aviso = "o email ao cliente foi enviado, mas a cópia interna falhou: " + det.slice(0, 200);
+      }
     }
 
-    // 4) registar o envio
-    await rest(`cartazes_pedidos?id=eq.${pedido_id}`, {
+    // 3) registar o envio
+    await rest(`orcamentos?id=eq.${orcamento_id}`, {
       method: "PATCH",
-      body: JSON.stringify({ email_enviado_em: new Date().toISOString(), email_erro: null, assunto: String(assunto), mensagem: String(mensagem) }),
+      body: JSON.stringify({ estado: "enviado", email_enviado_em: new Date().toISOString(), email_erro: null }),
     });
-    // um rascunho passa a "confirmado" ao ser enviado ao cliente (não mexe em pedidos já confirmados/enviados)
-    await rest(`cartazes_pedidos?id=eq.${pedido_id}&estado=eq.rascunho`, { method: "PATCH", body: JSON.stringify({ estado: "a_preparar" }) });
-    return json({ ok: true, para: destino, copia: equipa, aviso });
+    return json({ ok: true, cliente: enviar_cliente ? destinoCliente : null, equipa, aviso });
   } catch (e) {
     return json({ erro: "Erro inesperado: " + (e instanceof Error ? e.message : String(e)) }, 500);
   }

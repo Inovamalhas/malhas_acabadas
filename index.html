@@ -42,6 +42,7 @@
     <button class="menu-btn ativo" data-vista="enc">Encomendas</button>
     <button class="menu-btn" data-vista="amo">Amostras <span id="nAmostras" class="menu-n"></span></button>
     <button class="menu-btn" data-vista="car">Pedidos de cartazes <span id="nCartazes" class="menu-n"></span></button>
+    <button class="menu-btn" data-vista="orc">Orçamentos <span id="nOrc" class="menu-n"></span></button>
   </nav>
 
   <!-- VISTA: ENCOMENDAS (por defeito) -->
@@ -90,6 +91,24 @@
       <button id="btnComerciais2" class="btn small" title="Lista de comerciais">💼 Comerciais</button>
     </div>
     <main id="listaCar" class="lista"></main>
+  </div>
+
+  <!-- VISTA: ORÇAMENTOS -->
+  <div id="vOrc" class="hidden">
+    <div class="toolbar">
+      <input id="pesqOrc" type="search" placeholder="Pesquisar cliente, n.º, artigo…">
+      <select id="filtroOrc" title="Estado">
+        <option value="">Todos os estados</option>
+        <option value="rascunho">Rascunho</option>
+        <option value="submetido">Em preços / aprovação</option>
+        <option value="aprovado">Aprovado</option>
+        <option value="enviado">Enviado</option>
+      </select>
+      <select id="filtroComOrc" title="Filtrar por comercial"><option value="">Todos os comerciais</option></select>
+      <button id="btnClientes3" class="btn small" title="Lista de clientes">👥 Clientes</button>
+      <button id="btnComerciais3" class="btn small" title="Lista de comerciais">💼 Comerciais</button>
+    </div>
+    <main id="listaOrc" class="lista"></main>
   </div>
 </section>
 
@@ -451,6 +470,81 @@
       <button type="button" class="btn primary" id="btnCarEmail">✉ Enviar por email</button>
     </div>
   </form>
+</dialog>
+
+<!-- ORÇAMENTO -->
+<dialog id="modalOrc">
+  <form id="formOrc" method="dialog">
+    <div class="modal-head">
+      <h2 id="orcTitulo">Orçamento</h2>
+      <button type="button" class="btn ghost" id="btnFecharOrc">✕</button>
+    </div>
+    <p id="orcEstadoBox" class="orc-estado"></p>
+
+    <fieldset class="fs orc1">
+      <legend>1 · Pedido do comercial <span id="orcProv" class="badge prov hidden">Cliente novo</span></legend>
+      <div class="grid">
+        <label>Cliente (da lista ou novo)
+          <select id="orcCliSel"></select></label>
+        <label>💼 Comercial <select id="orcComercial"></select></label>
+      </div>
+      <label id="orcPessoaBox" class="hidden">Pessoa de contacto (da ficha do cliente)
+        <select id="orcPessoaSel"></select></label>
+      <div class="grid">
+        <label>Nome * <input name="cliente" autocomplete="off"></label>
+        <label>Pessoa de contacto <input name="contacto"></label>
+        <label>Contacto (telefone) <input name="telefone"></label>
+        <label>Email <input name="email" type="email"></label>
+        <label class="larga">Morada <input name="morada"></label>
+      </div>
+      <div id="orcProvBox" class="hidden">
+        <p class="muted">Cliente novo: fica só neste orçamento (provisório) até o confirmar.</p>
+        <button type="button" class="btn small primary" id="btnOrcConfirmaCli">✔ Confirmar e guardar na lista de clientes</button>
+      </div>
+      <h3 class="orc-sub">Artigos</h3>
+      <div id="orcArtigos"></div>
+      <div class="car-ferramentas">
+        <button type="button" class="btn primary" id="btnOrcAddAmostra">+ Artigo de amostra</button>
+        <button type="button" class="btn" id="btnOrcAddNovo">+ Novo artigo</button>
+      </div>
+      <label class="obs-int obs-box">🔒 Observações INTERNAS <small class="muted">— o cliente NÃO vê; só a equipa (email interno)</small>
+        <textarea name="obs_internas" rows="2"></textarea></label>
+    </fieldset>
+
+    <fieldset class="fs orc2">
+      <legend>2 · Preços (orçamentista) e ajuste final (comercial)</legend>
+      <p class="muted">O orçamentista define o <b>mínimo</b> e o <b>máximo</b> de cada cor. O comercial ajusta o preço final com − / + ou deslizando: nunca abaixo do mínimo, mas pode ir acima do máximo.</p>
+      <div id="orcPrecos"></div>
+    </fieldset>
+
+    <fieldset class="fs orc3">
+      <legend>3 · Aprovação e envio</legend>
+      <div id="orcEnvio"></div>
+      <div id="orcDestBox" class="orc-dest">
+        <label>Receber o orçamento (para além de si) <input id="orcCopias" placeholder="emails separados por vírgula"></label>
+        <label class="chk"><input type="checkbox" id="orcEnviarCli"> Enviar também ao cliente</label>
+        <p id="orcDestinos" class="muted"></p>
+      </div>
+    </fieldset>
+
+    <p id="orcInfo" class="muted"></p>
+    <p id="orcErro" class="erro"></p>
+    <div class="modal-foot wrap">
+      <button type="button" class="btn danger" id="btnApagarOrc">🗑 Eliminar</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn" id="btnOrcGuardar">💾 Guardar</button>
+      <button type="button" class="btn primary" id="btnOrcSubmeter">▶ Submeter para preços</button>
+      <button type="button" class="btn" id="btnOrcPdf">⬇ PDF</button>
+      <button type="button" class="btn primary" id="btnOrcEmail">✉ Guardar e enviar por email</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modalOrcAmo">
+  <div class="modal-head"><h2>Artigos a partir de amostras</h2><button type="button" class="btn ghost" id="btnFecharOrcAmo">✕</button></div>
+  <input id="orcAmoPesq" type="search" placeholder="Pesquisar referência, artigo, composição…">
+  <div id="orcAmoLista" class="sel-lista"></div>
+  <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn primary" id="btnOrcAmoOk" disabled>Adicionar (0)</button></div>
 </dialog>
 
 <dialog id="modalFoto">
