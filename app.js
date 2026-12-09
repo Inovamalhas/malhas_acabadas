@@ -497,7 +497,7 @@ const usosDe = (am) => encomendas.flatMap((e) => e.artigos.filter((a) => a.amost
 
 function desenharAmostras() {
   const ativas = amostras.filter((a) => a.ativa);
-  $("#nAmostras").textContent = amostras.length ? `(${ativas.length})` : "";
+  $("#nAmostras").textContent = "";
   const q = $("#pesqAmo").value.trim().toLowerCase();
   const baixo = $("#soBaixo").checked, inat = $("#verInativas").checked;
   const lista = amostras.filter((am) => {
@@ -1066,7 +1066,7 @@ async function carregarPedidos() {
 const totalCartazes = (p) => (p.cartazes_itens || []).reduce((s, i) => s + (Number(i.cartazes) || 1), 0);
 
 function desenharCartazes() {
-  $("#nCartazes").textContent = pedidos.length ? `(${pedidos.length})` : "";
+  { const por = pedidos.filter((p) => p.estado !== "enviado").length; $("#nCartazes").textContent = por ? `(${por})` : ""; } // só os por resolver
   const q = $("#pesqCar").value.trim().toLowerCase(), est = $("#filtroCar").value;
   opcoesFiltroCom($("#filtroComCar"), new Set(pedidos.map((p) => p.comercial_id).filter(Boolean)));
   const fCom = $("#filtroComCar").value;
@@ -1757,7 +1757,7 @@ function cartaoOrc(o) {
   </div>`;
 }
 function desenharOrcamentos() {
-  $("#nOrc").textContent = orcamentos.length ? `(${orcamentos.length})` : "";
+  { const por = orcamentos.filter((o) => o.estado !== "enviado").length; $("#nOrc").textContent = por ? `(${por})` : ""; } // só os por resolver
   opcoesFiltroCom($("#filtroComOrc"), new Set(orcamentos.map((o) => o.comercial_id).filter(Boolean)));
   const q = $("#pesqOrc").value.trim().toLowerCase(), est = $("#filtroOrc").value, fCom = $("#filtroComOrc").value;
   const lista = orcamentos.filter((o) => {
