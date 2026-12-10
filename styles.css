@@ -449,7 +449,7 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 /* v17: etiqueta – logotipo grande à esquerda, dados alinhados, QR pequeno à direita */
 .etq{gap:2.5mm}
 .etq .etq-logo{height:var(--logoh);width:auto;max-width:34%;object-fit:contain;flex:none;margin:0}
-.etq-grelha{flex:1;min-width:0;height:var(--inner);display:grid;grid-template-rows:1.5fr repeat(6,1fr);align-items:center}
+.etq-grelha{flex:1;min-width:0;height:var(--inner);display:grid;grid-template-rows:1.5fr repeat(5,1fr);align-items:center}
 .etq-l{font-size:var(--f2);line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}
 .etq-l.etq-ref{font-size:var(--f1);font-weight:700;line-height:1}
 .etq-qr{margin-left:auto}

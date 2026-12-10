@@ -741,7 +741,7 @@ function celulaEtq(am, c) {
   return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;padding:${pad}mm ${pad + 0.5}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt;--logoh:${logoH}mm;--inner:${inner}mm">
     ${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}
     <div class="etq-grelha"><div class="etq-l etq-ref">${t(am.referencia)}</div>
-      ${ln("", t(am.descricao))}${ln("malha:", t(am.ligamento))}${ln("g:", n(am.gramagem) && n(am.gramagem) + " g/m²")}${ln("l:", n(am.largura_cm) && n(am.largura_cm) + " cm")}${ln("", t(am.cores))}${ln("", t(am.acabamento))}</div>
+      ${ln("", t(am.descricao))}${ln("malha:", t(am.ligamento))}${ln("g:", n(am.gramagem) && n(am.gramagem) + " g/m²")}${ln("l:", n(am.largura_cm) && n(am.largura_cm) + " cm")}${ln("", t(am.cores))}</div>
     <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;
 }
 function paginasEtq(c) {
