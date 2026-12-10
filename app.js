@@ -1769,7 +1769,7 @@ const artigoVazio = (am) => ({ id: uid(), amostra_id: am ? am.id : null, referen
   largura_cm: am && am.largura_cm !== undefined ? am.largura_cm : null, acabamento: (am && am.acabamento) || "",
   obs: (am && am.obs_cliente) || "", preco_unidade: "kg", cores: [] });
 function prepararED(o) {
-  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c._links = String(c.estampado_link).split(/\s*\n\s*/).filter(Boolean); if (!c._links.length) c._links = [""]; c.acab_interno = c.acab_interno || ""; c.obs_interna = c.obs_interna || ""; }); });
+  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c._links = String(c.estampado_link).split(/\s*\n\s*/).filter(Boolean); if (!c._links.length) c._links = [""]; c.obs_interna = [c.acab_interno, c.obs_interna].filter(Boolean).join(" · "); c.acab_interno = ""; }); });
   orcSnap = snapOrc(ED);
   ED.origArt = new Set(ED.artigos.map((a) => a.id));
   ED.origCor = new Set(ED.artigos.flatMap((a) => a.cores.map((c) => c.id)));
@@ -1901,7 +1901,7 @@ function atualizarAjuste(row, a, c, origem) { // atualiza no local (sem recriar 
   atualizarM(row, a, c);
 }
 const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="orc-cor-l ${reg ? "reg" : ""}" data-c="${c.id}">
-  <div class="orc-cor-t"><b class="orc-cor-num">${num}</b> ${c.tipo === "especifica" ? `<input data-esp="${c.id}" value="${esc(c.cor_nome || "")}" placeholder="Nome da cor especial (ex.: Azul Marinho 19-4024)" aria-label="Nome da cor especial">` : `<b class="orc-cor-n">${esc(NOME_TIPO[c.tipo])}</b>`}
+  <div class="orc-cor-t"><b class="orc-cor-num">${num}</b> ${c.tipo === "especifica" ? `<b class="orc-cor-n">Cor especial:</b> <input data-esp="${c.id}" value="${esc(c.cor_nome || "")}" placeholder="Nome da cor especial (ex.: Azul Marinho 19-4024)" aria-label="Nome da cor especial">` : `<b class="orc-cor-n">${esc(NOME_TIPO[c.tipo])}</b>`}
     <label class="chk"><input type="checkbox" data-ce="estampado" ${c.estampado ? "checked" : ""}> Estampado</label>
     <button type="button" class="btn small" data-dup-cor="${c.id}" title="Acrescentar outra linha desta cor (ex.: com ou sem estampado)">⧉ + mesma cor</button>
     <button type="button" class="btn-lixo" data-rm-cor="${c.id}" title="Remover esta linha" aria-label="Remover linha">🗑</button></div>
@@ -1911,6 +1911,8 @@ const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="o
         <button type="button" class="btn small" data-lk-ver="${k}" title="Abrir a imagem noutro separador">👁 Ver</button>
         <button type="button" class="btn-lixo" data-lk-rm="${k}" title="Remover este link" aria-label="Remover link">🗑</button></div>`).join("")}
       <div class="orc-lk-b"><button type="button" class="btn small" data-lk-add>＋ Outro link</button><button type="button" class="btn small primary" data-lk-save>💾 Guardar</button></div></div></div>` : ""}
+  <div class="orc-int"><label><span class="orc-lock" title="Só aparece no orçamento interno (email para nós), nunca no do cliente">🔒 Observações / Acabamento <small class="muted">(só internas)</small></span>
+    <textarea data-ce="obs_interna" rows="2" placeholder="só para nós">${esc(c.obs_interna || "")}</textarea></label></div>
   <div class="orc-pb">
     <div class="orc-pb-g">
       <span class="orc-rot">Gerência (€/kg)</span>
@@ -1923,9 +1925,7 @@ const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="o
     </div>
     ${ajusteHtml(a, c)}
   </div>
-  <div class="orc-int"><span class="orc-lock" title="Só aparece no orçamento interno, nunca no do cliente">🔒 Interno</span>
-    <label>Acabamento <input data-ce="acab_interno" value="${esc(c.acab_interno || "")}" placeholder="só para nós"></label>
-    <label>Observações <input data-ce="obs_interna" value="${esc(c.obs_interna || "")}" placeholder="só para nós"></label></div></div>`; };
+</div>`; };
 function desenharOrcArtigos() {
   $("#orcArtigos").innerHTML = ED.artigos.length ? ED.artigos.map((a, i) => {
     const tem = (t) => a.cores.some((c) => c.tipo === t), esp = a.cores.filter((c) => c.tipo === "especifica");
@@ -1940,7 +1940,6 @@ function desenharOrcArtigos() {
         <label>Gramagem (g/m²) <input data-k="gramagem" type="number" step="any" min="0" value="${a.gramagem ?? ""}"></label>
         <label>Largura (cm) <input data-k="largura_cm" type="number" step="any" min="0" value="${a.largura_cm ?? ""}"></label>
       </div>
-      <label>Acabamento <textarea data-k="acabamento" rows="2" placeholder="código e observações do acabamento">${esc(a.acabamento)}</textarea></label>
       <label>Observações <small class="muted">(aparecem no orçamento)</small> <textarea data-k="obs" rows="2">${esc(a.obs)}</textarea></label>
       <div class="orc-cores"><b>Cores pedidas e preços</b>
         <div class="orc-chks">${TIPOS_COR.map(([t, n]) => `<label class="chk orc-chk ${tem(t) ? "on" : ""}"><input type="checkbox" data-cor="${t}" ${tem(t) ? "checked" : ""}> ${esc(n)}</label>`).join("")}
@@ -2171,7 +2170,7 @@ async function guardarOrc({ submeter = false, silencioso = false } = {}) {
     acabamento: String(a.acabamento || "").trim() || null,     obs: String(a.obs || "").trim() || null, preco_unidade: "kg" }));
   const rowsC = ED.artigos.flatMap((a) => a.cores.map((c, j) => ({ id: c.id, artigo_id: a.id, posicao: j, tipo: c.tipo, cor_nome: c.tipo === "especifica" ? (String(c.cor_nome || "").trim() || null) : null,
     preco_min: nz(c.preco_min), preco_max: nz(c.preco_max), preco_final: nz(c.preco_final), incluir: !!c.incluir && regC(c),
-    acab_interno: String(c.acab_interno || "").trim() || null, obs_interna: String(c.obs_interna || "").trim() || null, gerencia_aprovado_por: c.gerencia_aprovado_por || null, gerencia_aprovado_em: c.gerencia_aprovado_em || null,
+    acab_interno: null, obs_interna: String(c.obs_interna || "").trim() || null, gerencia_aprovado_por: c.gerencia_aprovado_por || null, gerencia_aprovado_em: c.gerencia_aprovado_em || null,
     estampado: !!c.estampado, estampado_ref: c.estampado ? (String(c.estampado_ref || "").trim() || null) : null, estampado_link: c.estampado ? (String(c.estampado_link || "").trim() || null) : null })));
   const atualIdsA = new Set(rowsA.map((r) => r.id)), atualIdsC = new Set(rowsC.map((r) => r.id));
   const remA = [...ED.origArt].filter((id) => !atualIdsA.has(id)), remC = [...ED.origCor].filter((id) => !atualIdsC.has(id));
@@ -2274,7 +2273,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
       const dupla = pares.slice(k, k + 2).map(([r, v]) => ({ r, ls: pdf.quebrar(v, colW - LBL - 6, 9.5, false) }));
       linhasPar.push({ dupla, h: Math.max(...dupla.map((d) => d.ls.length)) * 12 + 3 });
     }
-    const largas = [["Acabamento", a.acabamento], ["Observações", a.obs]].filter((p) => p[1]).map(([r, v]) => { const ls = pdf.quebrar(v, CW - 2 * PADI - LBL - 6, 9.5, false); return { r, ls, h: ls.length * 12 + 3 }; });
+    const largas = [["Observações", a.obs]].filter((p) => p[1]).map(([r, v]) => { const ls = pdf.quebrar(v, CW - 2 * PADI - LBL - 6, 9.5, false); return { r, ls, h: ls.length * 12 + 3 }; });
     const hCar = (linhasPar.length || largas.length) ? 10 + linhasPar.reduce((s, l) => s + l.h, 0) + largas.reduce((s, l) => s + l.h, 0) + 6 : 0;
     const hTotal = 26 + hCar + cs.length * 24;
     if (y + hTotal > lim && y > topo + 5) novaPagina();
@@ -2295,7 +2294,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
       pdf.linha(M, y, M + CW, y, LINHA, 0.5);
       pdf.texto(M + PADI, y + 16, `${i + 1}.${j + 1}`, { sz: 10, neg: true, c: BLUE });
       pdf.texto(M + PADI + 34, y + 16, nomeCor(c), { sz: 10.5, c: NAVY });
-      if (prov) pdf.texto(W - M - PADI, y + 16, "Aguarda indicação de preços", { sz: 9.5, c: CINZA, dir: true }); else pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, "kg"), { sz: 11, neg: true, c: BLUE, dir: true });
+      if (prov) pdf.texto(W - M - PADI, y + 16, "Aguarda indicação de preços", { sz: 9.5, c: CINZA, dir: true }); else { const m = kgParaM(a, c.preco_final); pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, "kg") + (m === null ? "" : "  ·  " + mTxt(a, c.preco_final)), { sz: 10.5, neg: true, c: BLUE, dir: true }); }
       y += 24;
     });
     pdf.caixa(M, y0, CW, y - y0, BLUE, 0.9);
@@ -2377,7 +2376,7 @@ $("#btnOrcEmail").onclick = async () => {
       }
     }
     btn.textContent = "A enviar…";
-    const linhas_internas = incluidasOrc(o).map(({ a, c, i, j }) => ({ ref: `${i + 1}.${j + 1} ${nomeCor(c)}${a.descricao ? " (" + a.descricao + ")" : ""}`, acabamento: c.acab_interno || "", obs: c.obs_interna || "" }));
+    const linhas_internas = incluidasOrc(o).map(({ a, c, i, j }) => ({ ref: `${i + 1}.${j + 1} ${nomeCor(c)}${a.descricao ? " (" + a.descricao + ")" : ""}`, acabamento: "", obs: c.obs_interna || "" }));
     const { data, error } = await db.functions.invoke("enviar-email-orcamento", {
       body: { orcamento_id: o.id, copias: d.copias, enviar_cliente: false, obs_internas: o.obs_internas || "", comercial: o.comercial || "", assunto, mensagem, linhas_internas, pdf_nome: pdfNome, pdf_base64: pdfB64 },
     });
