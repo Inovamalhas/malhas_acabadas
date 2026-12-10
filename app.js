@@ -533,7 +533,7 @@ function cartaoAmo(am) {
   return `<div class="lin lin-amo s-${st} ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
     <span class="c-num" data-l="Ref."><b>${esc(am.referencia)}</b></span><span class="c-cli">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</span>
     <span data-l="Malha">${esc(am.ligamento || "—")}</span><span data-l="Comp.">${esc(am.composicao || "—")}</span>
-    <span data-l="g/m²">${am.gramagem ? numPT(am.gramagem, 1) : "—"}</span><span data-l="Larg.">${am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"}</span>
+    <span data-l="g/m²">${am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—"}</span><span data-l="Larg.">${am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"}</span>
     <span data-l="Cor">${esc(am.cores || "—")}</span><span data-l="Preço">${am.preco != null ? numPT(am.preco) + " €/" + am.preco_unidade : "—"}</span>
     <span class="stock s-${st}" title="${esc(tip)}">${numPT(s)} m</span>
     <span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>`;
@@ -1827,7 +1827,6 @@ async function abrirOrc(o) {
   else if (ED.cliente) { $("#orcCliSel").value = "__novo"; modoClienteOrc("provisorio"); }
   else modoClienteOrc("");
   $("#orcCopias").value = (() => { try { const v = localStorage.getItem(ORC_COPIAS_KEY); if (v !== null) return v; } catch { /* ignora */ } return ORC_COPIAS_BASE; })();
-  $("#orcEnviarCli").checked = false;
   orcSujo = false;
   desenharOrcTudo();
   if (!$("#modalOrc").open) $("#modalOrc").showModal();
@@ -2153,15 +2152,14 @@ function destinosOrc() {
   const invalidos = lista.filter((e) => !EMAIL_RE.test(e));
   const eu = (userEmail || "").toLowerCase();
   const copias = [...new Set(lista.filter((e) => EMAIL_RE.test(e) && e !== eu))];
-  return { cliente, copias, invalidos, eu: userEmail, comCliente: $("#orcEnviarCli").checked };
+  return { cliente, copias, invalidos, eu: userEmail, comCliente: EMAIL_RE.test(cliente) };
 }
 function mostrarDestinosOrc() {
-  const d = destinosOrc(), ok = EMAIL_RE.test(d.cliente);
-  $("#orcEnviarCli").disabled = !ok; if (!ok) $("#orcEnviarCli").checked = false;
-  $("#orcDestinos").innerHTML = `Equipa (recebe o PDF e as observações internas): <b>${esc([d.eu, ...d.copias].filter(Boolean).join(", ") || "—")}</b>` +
-    (d.comCliente ? `<br>Cliente: <b>${esc(d.cliente)}</b>` : `<br><span class="muted">O cliente não recebe o email (marque a opção abaixo para preparar também o rascunho para o cliente${ok ? "" : "; falta o email do cliente"}).</span>`);
+  const d = destinosOrc();
+  $("#orcDestinos").innerHTML = `Cliente: ${d.comCliente ? `<b>${esc(d.cliente)}</b> — abre-se uma mensagem do Outlook com o PDF para enviar você (nada é enviado ao cliente automaticamente).` : `<span class="erro">falta o email do cliente (quadro 1).</span>`}` +
+    `<br>Cópia interna (PDF e observações internas): <b>${esc([d.eu, ...d.copias].filter(Boolean).join(", ") || "—")}</b>`;
 }
-["input", "change"].forEach((ev) => { $("#orcCopias").addEventListener(ev, mostrarDestinosOrc); $("#orcEnviarCli").addEventListener(ev, mostrarDestinosOrc); $("#formOrc").email.addEventListener(ev, mostrarDestinosOrc); });
+["input", "change"].forEach((ev) => { $("#orcCopias").addEventListener(ev, mostrarDestinosOrc); $("#formOrc").email.addEventListener(ev, mostrarDestinosOrc); });
 
 /* ---------- guardar ---------- */
 $("#formOrc").addEventListener("input", (ev) => { if (!ev.target.closest("#orcDestBox")) orcSujo = true; });
@@ -2372,16 +2370,6 @@ $("#btnOrcPdf").onclick = async () => {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   $("#orcInfo").textContent = "PDF descarregado: " + nomePdfOrc(o);
 };
-// Rascunho .eml (abre no Outlook como mensagem por enviar, já com o PDF anexado): o mailto: não consegue anexar ficheiros
-const b64Linhas = (b) => b.replace(/(.{76})/g, "$1\r\n");
-const b64Utf8 = (t) => btoa(unescape(encodeURIComponent(t)));
-function emlRascunho({ para, assunto, corpo, pdfNome, pdfB64 }) {
-  const lim = "----=_inova_" + Math.random().toString(36).slice(2);
-  return ["X-Unsent: 1", `To: ${para}`, `Subject: =?UTF-8?B?${b64Utf8(assunto)}?=`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${lim}"`, "",
-    `--${lim}`, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "", b64Linhas(b64Utf8(corpo)), "",
-    `--${lim}`, `Content-Type: application/pdf; name="${pdfNome}"`, "Content-Transfer-Encoding: base64", `Content-Disposition: attachment; filename="${pdfNome}"`, "", b64Linhas(pdfB64), "",
-    `--${lim}--`, ""].join("\r\n");
-}
 function descarregarFicheiro(blob, nome) {
   const url = URL.createObjectURL(blob), l = document.createElement("a"); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -2390,38 +2378,37 @@ $("#btnOrcEmail").onclick = async () => {
   const btn = $("#btnOrcEmail"), erro = (m) => { $("#orcErro").textContent = m; };
   const d = destinosOrc();
   if (d.invalidos.length) return erro("Email inválido nas cópias: " + d.invalidos.join(", "));
-  if (d.comCliente && !EMAIL_RE.test(d.cliente)) return erro("O email do cliente não é válido.");
+  if (!d.comCliente) return erro("Falta o email do cliente (ou não é válido). Preencha-o no quadro 1.");
   btn.disabled = true; btn.textContent = "A guardar…";
   try {
     const o = await prepararSaidaOrc(); if (!o) return;
     if (!aprovadoOrc(o)) return erro("Falta a aprovação do comercial (no fim do quadro 1). Todas as linhas a enviar têm de estar registadas pela gerência.");
-    const n = incluidasOrc(o).length;
-    if (!confirm(`Gerar o orçamento ${numOrc(o)} (${n} linha${n === 1 ? "" : "s"}) em PDF e enviar a cópia interna para:\n\n• ${[d.eu, ...d.copias].filter(Boolean).join("\n• ")} (equipa)` +
-      (d.comCliente ? `\n\nO cliente (${d.cliente}) NÃO recebe nada automaticamente: vai ser aberto um rascunho no Outlook com o PDF anexado, para o enviar você.` : "\n\nO cliente NÃO recebe este email."))) return;
     btn.textContent = "A gerar…";
     const assunto = `Orçamento ${numOrc(o)} – ${o.cliente}`;
     const mensagem = "Exmos. Senhores,\n\nSegue em anexo o orçamento solicitado.\n\nFicamos ao dispor para qualquer esclarecimento.\n\nCom os melhores cumprimentos,\nDepartamento Comercial";
     const pdfNome = nomePdfOrc(o), pdfB64 = pdfBase64(pdfOrcamento(o));
-    if (d.comCliente) { // 1) rascunho para o Outlook (PDF + .eml) – nunca é enviado ao cliente automaticamente
-      const bytes = Uint8Array.from(atob(pdfB64), (ch) => ch.charCodeAt(0)), pdfFile = new File([bytes], pdfNome, { type: "application/pdf" });
-      const movel = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-      if (movel && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        try { await navigator.share({ files: [pdfFile], title: assunto, text: mensagem }); } catch { /* cancelado */ }
-      } else {
-        descarregarFicheiro(pdfFile, pdfNome);
-        setTimeout(() => descarregarFicheiro(new Blob([emlRascunho({ para: d.cliente, assunto, corpo: mensagem, pdfNome, pdfB64 })], { type: "message/rfc822" }), pdfNome.replace(/\.pdf$/i, "") + ".eml"), 500);
-      }
+    // 1) mensagem nova para o cliente, com o PDF anexado: o menu "Partilhar" do sistema entrega o PDF ao Outlook; se não existir, descarrega o PDF e abre a mensagem sem anexo
+    const bytes = Uint8Array.from(atob(pdfB64), (ch) => ch.charCodeAt(0)), pdfFile = new File([bytes], pdfNome, { type: "application/pdf" });
+    let via = "";
+    if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      try { await navigator.share({ files: [pdfFile], title: assunto, text: mensagem }); via = "partilha"; } catch (e) { if (e && e.name === "AbortError") via = "cancelado"; }
     }
-    btn.textContent = "A enviar…";
+    if (!via) {
+      descarregarFicheiro(pdfFile, pdfNome);
+      const l = document.createElement("a"); l.href = `mailto:${encodeURIComponent(d.cliente)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(mensagem)}`;
+      document.body.appendChild(l); l.click(); l.remove(); via = "mailto";
+    }
+    // 2) cópia interna para a equipa (a app nunca envia ao cliente)
+    btn.textContent = "A enviar cópia interna…";
     const linhas_internas = incluidasOrc(o).map(({ a, c, i, j }) => ({ ref: `${i + 1}.${j + 1} ${nomeCor(c)}${a.descricao ? " (" + a.descricao + ")" : ""}`, acabamento: "", obs: c.obs_interna || "" }));
     const { data, error } = await db.functions.invoke("enviar-email-orcamento", {
       body: { orcamento_id: o.id, copias: d.copias, enviar_cliente: false, obs_internas: o.obs_internas || "", comercial: o.comercial || "", assunto, mensagem, linhas_internas, pdf_nome: pdfNome, pdf_base64: pdfB64 },
     });
-    if (error || !data || !data.ok) { erro((error ? await erroFuncao(error) : (data && data.erro) || "Falha no envio.") + " Pode usar “⬇ PDF” e enviar manualmente."); return; }
+    if (error || !data || !data.ok) { erro("A mensagem para o cliente foi preparada, mas a cópia interna falhou: " + (error ? await erroFuncao(error) : (data && data.erro) || "falha no envio") + " (o PDF está em “⬇ PDF”)."); return; }
     try { localStorage.setItem(ORC_COPIAS_KEY, $("#orcCopias").value.trim()); } catch { /* ignora */ }
-    toast(d.comCliente ? "Cópia interna enviada. Abra o rascunho do Outlook (ficheiro .eml descarregado) para enviar ao cliente." : data.aviso ? "Enviado. Atenção: " + data.aviso : "Orçamento enviado por email");
+    toast(via === "mailto" ? "Cópia interna enviada. Mensagem aberta no email: anexe o PDF que foi descarregado." : via === "cancelado" ? "Cópia interna enviada. A partilha do PDF foi cancelada (use “⬇ PDF” se precisar)." : "Cópia interna enviada. Escolha o Outlook na janela de partilha para enviar ao cliente.");
     orcSujo = false; $("#modalOrc").close(); await carregar();
-  } finally { btn.disabled = false; btn.textContent = "✉ Guardar e enviar por email"; }
+  } finally { btn.disabled = false; btn.textContent = "✉ Enviar p/ Cliente"; }
 };
 $("#btnApagarOrc").onclick = () => { const o = orcamentos.find((x) => x.id === ED.id); if (o) apagarOrc(o); else $("#modalOrc").close(); };
 function fecharOrc() { if (orcSujo && !confirm("Há alterações por guardar. Sair sem guardar?")) return; orcSujo = false; $("#modalOrc").close(); }

@@ -40,7 +40,7 @@
 
   <nav class="menu">
     <button class="menu-btn ativo" data-vista="enc">Encomendas</button>
-    <button class="menu-btn" data-vista="amo">Amostras <span id="nAmostras" class="menu-n"></span></button>
+    <button class="menu-btn" data-vista="amo">Malhas e Amostras <span id="nAmostras" class="menu-n"></span></button>
     <button class="menu-btn" data-vista="car">Pedidos de cartazes <span id="nCartazes" class="menu-n"></span></button>
     <button class="menu-btn" data-vista="orc">Orçamentos <span id="nOrc" class="menu-n"></span></button>
   </nav>
@@ -523,7 +523,6 @@
       <div id="orcEnvio"></div>
       <div id="orcDestBox" class="orc-dest">
         <label>Receber o orçamento (para além de si) <input id="orcCopias" placeholder="emails separados por vírgula"></label>
-        <label class="chk"><input type="checkbox" id="orcEnviarCli"> Enviar também ao cliente <small class="muted">(não envia: gera o PDF e abre um rascunho no Outlook)</small></label>
         <p id="orcDestinos" class="muted"></p>
       </div>
     </fieldset>
@@ -536,7 +535,7 @@
       <button type="submit" class="btn" id="btnOrcGuardar">💾 Guardar</button>
       <button type="button" class="btn primary" id="btnOrcSubmeter">▶ Submeter para preços</button>
       <button type="button" class="btn" id="btnOrcPdf">⬇ PDF</button>
-      <button type="button" class="btn primary" id="btnOrcEmail">✉ Guardar e enviar por email</button>
+      <button type="button" class="btn primary" id="btnOrcEmail">✉ Enviar p/ Cliente</button>
     </div>
   </form>
 </dialog>
