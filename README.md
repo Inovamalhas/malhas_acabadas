@@ -188,3 +188,8 @@ O que mudou:
 - **Todos os menus em linhas** (encomendas: n.º, ref. cliente, cliente, comercial, situação, artigo, data do cliente, prazo de entrega).
 - **Orçamentos:** cores 1/2 Branco, Branco Óptico, Cores Claras, Cores Médias, Cores Escuras, Cores Especiais; preço sempre em €/kg com caixa não editável do equivalente em €/m (= €/kg × gramagem × largura(m) ÷ 1000); o quadro de preços separado desapareceu: cada linha de cor tem o seu bloco (gerência: mín./máx. + **Registar**/**Editar**; comercial: barra, − / + e campo de preço livre acima do limite da barra); acabamento e observações internos por linha; nota por defeito "Preços válidos por 3 meses"; aprovação do comercial no fim do quadro 1.
 - **Guardar e enviar por email** com "Enviar também ao cliente": gera o PDF e um rascunho `.eml` (abre no Outlook com o PDF anexado); o cliente nunca recebe nada automaticamente.
+
+## Atualização 19
+- Encomendas: nova coluna **Cor**; com vários artigos na mesma encomenda, n.º/ref./cliente/comercial aparecem só na primeira linha.
+- Orçamentos: **vários links de imagem** por linha de estampado (👁 Ver abre a imagem, 🗑 remove, ＋ Outro link, 💾 Guardar). Cores dos blocos mais distintas.
+- **Reiniciar a numeração dos orçamentos** (apaga os orçamentos de teste): executar `reiniciar_orcamentos.sql` no SQL Editor do Supabase. O próximo será ORC-ano/001.

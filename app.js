@@ -196,17 +196,17 @@ function blocoArtigo(a) {
 }
 
 const refsAmostras = (e) => [...new Set(e.artigos.map(refAmostra).filter(Boolean))].join(", ");
-const CAB_ENC = `<div class="lin-cab lin-enc"><span>N.º enc.</span><span>Ref. cliente</span><span>Cliente</span><span>Comercial</span><span>Situação</span><span>Artigo</span><span>Data cliente</span><span>Prazo entrega</span></div>`;
+const CAB_ENC = `<div class="lin-cab lin-enc"><span>N.º enc.</span><span>Ref. cliente</span><span>Cliente</span><span>Comercial</span><span>Situação</span><span>Artigo</span><span>Cor</span><span>Data cliente</span><span>Prazo entrega</span></div>`;
 // uma linha por artigo (só o essencial; o resto vê-se ao abrir a encomenda)
 function linhasEnc(e) {
   const vis = ETAPAS.includes(filtro) ? e.artigos.filter((a) => a.estado === filtro) : e.artigos;
-  const com = comNome(comIdEnc(e)), cab = (rep) => `<span class="c-num" data-l="Enc."><b>${esc(e.numero)}</b></span><span data-l="Ref.">${esc(e.ref_cliente || "—")}</span><span class="c-cli">${esc(e.cliente)}</span><span data-l="💼">${esc(com || "—")}</span>`;
-  if (!vis.length) return `<div class="lin lin-enc ${encComAtraso(e) ? "mau" : ""}" data-id="${e.id}">${cab(false)}<span class="muted">—</span><span class="muted c-art">Sem artigos</span><span>—</span><span>—</span></div>`;
+  const com = comNome(comIdEnc(e)), cab = (rep) => rep ? `<span class="c-num"></span><span></span><span class="c-cli"></span><span></span>` : `<span class="c-num" data-l="Enc."><b>${esc(e.numero)}</b></span><span data-l="Ref.">${esc(e.ref_cliente || "—")}</span><span class="c-cli">${esc(e.cliente)}</span><span data-l="💼">${esc(com || "—")}</span>`;
+  if (!vis.length) return `<div class="lin lin-enc ${encComAtraso(e) ? "mau" : ""}" data-id="${e.id}">${cab(false)}<span class="muted">—</span><span class="muted c-art">Sem artigos</span><span>—</span><span>—</span><span>—</span></div>`;
   return vis.map((a, k) => {
     const mau = artComAtraso(a) || foraDoPedido(a);
     return `<div class="lin lin-enc ${k ? "rep" : ""} ${mau ? "mau" : ""}" data-id="${e.id}" style="--c:${CORES[a.estado]}">${cab(k > 0)}
       <span><span class="situ" style="--c:${CORES[a.estado]}">${esc(NOMES[a.estado].replace(/^\d · /, ""))}</span></span>
-      <span class="c-art">${esc(a.descricao)}</span><span data-l="Cliente">${fmtData(a.data_pedida_cliente)}</span><span data-l="Entrega"><b>${fmtData(a.data_prev_entrega_cliente)}</b>${mau ? " ⚠" : ""}</span></div>`;
+      <span class="c-art">${esc(a.descricao)}</span><span class="c-cor" data-l="Cor">${esc(a.cor || "—")}</span><span data-l="Cliente">${fmtData(a.data_pedida_cliente)}</span><span data-l="Entrega"><b>${fmtData(a.data_prev_entrega_cliente)}</b>${mau ? " ⚠" : ""}</span></div>`;
   }).join("");
 }
 
@@ -1690,7 +1690,7 @@ const porPos = (a, b) => (a.posicao || 0) - (b.posicao || 0) || String(a.criado_
 const numOrc = (o) => `ORC-${new Date(o.criado_em || Date.now()).getFullYear()}/${o.seq ? String(o.seq).padStart(3, "0") : "novo"}`;
 const nomeCor = (c) => (c.tipo === "especifica" ? "Cor especial" + (c.cor_nome ? ": " + c.cor_nome : "") : NOME_TIPO[c.tipo] || c.tipo)
   + (c.estampado ? " · Estampado" + (c.estampado_ref ? " " + c.estampado_ref : "") : "");
-const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", acab_interno: "", obs_interna: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
+const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", _links: [""], acab_interno: "", obs_interna: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
 let orcSnap = ""; // o que, se mudar, anula as aprovações (não inclui a seleção do que se envia nem as obs. internas)
 const snapOrc = (e) => JSON.stringify([e.cliente_id, e.cliente, e.contacto, e.telefone, e.email, e.morada, e.comercial_id, e.info_cliente,
   e.artigos.map((a) => [a.referencia, a.descricao, a.tipo_malha, a.composicao, a.gramagem, a.largura_cm, a.acabamento, a.obs, a.preco_unidade,
@@ -1769,7 +1769,7 @@ const artigoVazio = (am) => ({ id: uid(), amostra_id: am ? am.id : null, referen
   largura_cm: am && am.largura_cm !== undefined ? am.largura_cm : null, acabamento: (am && am.acabamento) || "",
   obs: (am && am.obs_cliente) || "", preco_unidade: "kg", cores: [] });
 function prepararED(o) {
-  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c.acab_interno = c.acab_interno || ""; c.obs_interna = c.obs_interna || ""; }); });
+  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c._links = String(c.estampado_link).split(/\s*\n\s*/).filter(Boolean); if (!c._links.length) c._links = [""]; c.acab_interno = c.acab_interno || ""; c.obs_interna = c.obs_interna || ""; }); });
   orcSnap = snapOrc(ED);
   ED.origArt = new Set(ED.artigos.map((a) => a.id));
   ED.origCor = new Set(ED.artigos.flatMap((a) => a.cores.map((c) => c.id)));
@@ -1906,7 +1906,11 @@ const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="o
     <button type="button" class="btn small" data-dup-cor="${c.id}" title="Acrescentar outra linha desta cor (ex.: com ou sem estampado)">⧉ + mesma cor</button>
     <button type="button" class="btn-lixo" data-rm-cor="${c.id}" title="Remover esta linha" aria-label="Remover linha">🗑</button></div>
   ${c.estampado ? `<div class="orc-est"><label class="orc-ref">Referência do estampado <input data-ce="estampado_ref" value="${esc(c.estampado_ref)}" placeholder="ex.: EST-123"></label>
-    <label class="orc-link">Link da imagem ou foto (OneDrive) <input data-ce="estampado_link" type="url" value="${esc(c.estampado_link)}" placeholder="https://…"></label></div>` : ""}
+    <div class="orc-links"><b>Imagens do estampado (links do OneDrive)</b>
+      ${(c._links || [""]).map((l, k) => `<div class="orc-lk"><input data-lk="${k}" type="url" value="${esc(l)}" placeholder="https://…" aria-label="Link ${k + 1}">
+        <button type="button" class="btn small" data-lk-ver="${k}" title="Abrir a imagem noutro separador">👁 Ver</button>
+        <button type="button" class="btn-lixo" data-lk-rm="${k}" title="Remover este link" aria-label="Remover link">🗑</button></div>`).join("")}
+      <div class="orc-lk-b"><button type="button" class="btn small" data-lk-add>＋ Outro link</button><button type="button" class="btn small primary" data-lk-save>💾 Guardar</button></div></div></div>` : ""}
   <div class="orc-pb">
     <div class="orc-pb-g">
       <span class="orc-rot">Gerência (€/kg)</span>
@@ -1961,6 +1965,9 @@ $("#orcArtigos").addEventListener("input", (ev) => {
     if (el.dataset.p) { c[el.dataset.p] = nz(el.value); atualizarM(row, a, c); }
     else if (el.matches("[data-slider]")) { c.preco_final = r2(Math.max(parseFloat(el.value), c.preco_min)); atualizarAjuste(row, a, c, "slider"); setTimeout(desenharOrcEnvio, 0); }
     else { const v = nz(el.value); if (v !== null && v >= c.preco_min) { c.preco_final = r2(v); atualizarAjuste(row, a, c, "campo"); setTimeout(desenharOrcEnvio, 0); } } // acima da barra: a barra acompanha o valor
+  } else if (el.dataset.lk !== undefined) {
+    const c = a.cores.find((x) => x.id === el.closest(".orc-cor-l").dataset.c); if (!c) return;
+    c._links[+el.dataset.lk] = el.value.trim(); c.estampado_link = c._links.filter(Boolean).join("\n");
   } else if (el.dataset.ce) { const c = a.cores.find((x) => x.id === el.closest(".orc-cor-l").dataset.c); if (c) c[el.dataset.ce] = el.type === "checkbox" ? el.checked : el.value;
   } else if (el.dataset.esp) { const c = a.cores.find((x) => x.id === el.dataset.esp); if (c) c.cor_nome = el.value; }
 });
@@ -1989,7 +1996,7 @@ $("#orcArtigos").addEventListener("change", (ev) => {
   ordenarCores(a); desenharOrcArtigos(); refrescarOrc23();
   if (t === "especifica" && el.checked) { const ins = $("#orcArtigos").querySelectorAll(`.orc-art[data-i="${card.dataset.i}"] [data-esp]`); if (ins.length) ins[ins.length - 1].focus(); }
 });
-$("#orcArtigos").addEventListener("click", (ev) => {
+$("#orcArtigos").addEventListener("click", async (ev) => {
   const rm = ev.target.closest("[data-rm-art]");
   if (rm) {
     const a = ED.artigos[+rm.dataset.rmArt];
@@ -2008,6 +2015,19 @@ $("#orcArtigos").addEventListener("click", (ev) => {
     const card = rs.closest(".orc-art"), a = ED.artigos[+card.dataset.i], c = a.cores.find((x) => x.id === rs.dataset.rmCor);
     if (c && temPrecos(c) && !confirm("Esta linha já tem preços. Remover mesmo?")) return;
     a.cores = a.cores.filter((x) => x.id !== rs.dataset.rmCor); desenharOrcArtigos(); refrescarOrc23(); orcSujo = true; return;
+  }
+  const lkb = ev.target.closest("[data-lk-ver],[data-lk-rm],[data-lk-add],[data-lk-save]");
+  if (lkb) {
+    const row = lkb.closest(".orc-cor-l"), a = ED.artigos[+lkb.closest(".orc-art").dataset.i], c = a.cores.find((x) => x.id === row.dataset.c); if (!c) return;
+    const sinc = () => { c.estampado_link = c._links.filter(Boolean).join("\n"); orcSujo = true; };
+    if (lkb.dataset.lkVer !== undefined) {
+      const u = (c._links[+lkb.dataset.lkVer] || "").trim();
+      if (!/^https?:\/\/\S+$/i.test(u)) return toast("Escreva primeiro um link válido (começa por https://)");
+      window.open(u, "_blank", "noopener,noreferrer"); return;
+    }
+    if (lkb.dataset.lkRm !== undefined) { c._links.splice(+lkb.dataset.lkRm, 1); if (!c._links.length) c._links = [""]; sinc(); desenharOrcArtigos(); return; }
+    if (lkb.dataset.lkAdd !== undefined) { c._links.push(""); desenharOrcArtigos(); const ins = $("#orcArtigos").querySelectorAll(`[data-c="${c.id}"] [data-lk]`); if (ins.length) ins[ins.length - 1].focus(); return; }
+    sinc(); await guardarOrc(); return;
   }
   const ps = ev.target.closest("[data-passo]");
   if (ps) {
@@ -2125,7 +2145,7 @@ function validarOrc(submeter) {
     if (!String(a.descricao || "").trim()) return `O artigo ${i + 1} precisa de nome (artigo / descrição).`;
     if (submeter && !a.cores.length) return `O artigo ${i + 1} (${a.descricao}) não tem cores pedidas.`;
     for (const [j, c] of a.cores.entries()) {
-      if (c.estampado && c.estampado_link && !/^https?:\/\/\S+$/i.test(c.estampado_link.trim())) return `${i + 1}.${j + 1} ${nomeCor(c)}: o link da imagem deve começar por https://`;
+      if (c.estampado && String(c.estampado_link || "").split("\n").some((u) => u && !/^https?:\/\/\S+$/i.test(u.trim()))) return `${i + 1}.${j + 1} ${nomeCor(c)}: os links das imagens devem começar por https://`;
       if (c.preco_min !== null && c.preco_max !== null && c.preco_min !== undefined && c.preco_max !== undefined && c.preco_max < c.preco_min) return `${i + 1}.${j + 1} ${nomeCor(c)}: o máximo não pode ser inferior ao mínimo.`;
       if (c.preco_min !== null && c.preco_min !== undefined && c.preco_final !== null && c.preco_final !== undefined && c.preco_final < c.preco_min) return `${i + 1}.${j + 1} ${nomeCor(c)}: o preço final não pode ser inferior ao mínimo.`;
     }
