@@ -197,3 +197,7 @@ O que mudou:
 ## Atualização 20 – Links de imagens (OneDrive)
 - **SQL:** executar `migracao_v16.sql` (colunas `imagens_links` em artigos e amostras, `estampada` em amostras).
 - Artigos de encomenda com estamparia e amostras marcadas "Amostra estampada" aceitam vários links; os já guardados ficam bloqueados até premir **✎ Editar**. Igual nos orçamentos.
+
+## Atualização 21 – Preços das amostras sempre por kg
+- **SQL:** executar `migracao_v17.sql` (converte os preços que estavam em €/m, quando há gramagem e largura; mostra no fim as amostras que ficaram por converter).
+- Ficha da amostra: sem escolha €/m ou €/kg; caixas automáticas (não editáveis) com o preço por metro. Importação CSV: se a coluna Unidade for €/m, converte para €/kg.

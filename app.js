@@ -534,7 +534,7 @@ function cartaoAmo(am) {
     <span class="c-num" data-l="Ref."><b>${esc(am.referencia)}</b></span><span class="c-cli">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</span>
     <span data-l="Malha">${esc(am.ligamento || "—")}</span><span data-l="Comp.">${esc(am.composicao || "—")}</span>
     <span data-l="g/m²">${am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—"}</span><span data-l="Larg.">${am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"}</span>
-    <span data-l="Cor">${esc(am.cores || "—")}</span><span data-l="Preço">${am.preco != null ? numPT(am.preco) + " €/" + am.preco_unidade : "—"}</span>
+    <span data-l="Cor">${esc(am.cores || "—")}</span><span data-l="Preço">${am.preco != null ? numPT(am.preco) + " €/" + (am.preco_unidade || "kg") : "—"}</span>
     <span class="stock s-${st}" title="${esc(tip)}">${numPT(s)} m</span>
     <span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>`;
 }
@@ -552,10 +552,15 @@ $("#listaAmo").addEventListener("click", (ev) => {
 /* ficha da amostra */
 const formAmo = $("#formAmo");
 const CAMPOS_AMO = ["referencia", "descricao", "composicao", "gramagem", "largura_cm", "ligamento", "acabamento", "cores",
-  "preco", "preco_minimo", "preco_unidade", "stock_minimo_m", "localizacao", "fornecedor", "notas", "obs_cliente"];
+  "preco", "preco_minimo", "stock_minimo_m", "localizacao", "fornecedor", "notas", "obs_cliente"];
 formAmo.estampada.addEventListener("change", () => $("#boxLinksAmo").classList.toggle("hidden", !formAmo.estampada.checked));
 const NUM_AMO = ["gramagem", "largura_cm", "preco", "preco_minimo", "stock_minimo_m"];
 
+function atualizarPrecosM() { // €/m = €/kg × gramagem(g/m²) × largura(m) ÷ 1000 (caixas não editáveis)
+  const g = nz(formAmo.gramagem.value), l = nz(formAmo.largura_cm.value), f = (v) => { const k = nz(v); return k === null || !g || !l ? "—" : (k * g * (l / 100) / 1000).toLocaleString("pt-PT", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " €/m"; };
+  $("#amoPrecoM").value = f(formAmo.preco.value); $("#amoMinM").value = f(formAmo.preco_minimo.value);
+}
+["preco", "preco_minimo", "gramagem", "largura_cm"].forEach((n) => formAmo[n].addEventListener("input", atualizarPrecosM));
 function abrirAmo(am) {
   amoAtual = am || null;
   formAmo.reset();
@@ -564,6 +569,10 @@ function abrirAmo(am) {
   if (am) { CAMPOS_AMO.forEach((c) => formAmo[c].value = am[c] ?? ""); formAmo.ativa.checked = !!am.ativa; formAmo.estampada.checked = !!am.estampada; linksAmo.set(am.imagens_links); }
   else { formAmo.ativa.checked = true; linksAmo.set(""); }
   $("#boxLinksAmo").classList.toggle("hidden", !formAmo.estampada.checked);
+  atualizarPrecosM();
+  { const av = $("#amoAvisoPreco"), velho = am && am.preco_unidade === "m" && (am.preco != null || am.preco_minimo != null);
+    av.classList.toggle("hidden", !velho);
+    if (velho) av.textContent = `Atenção: o preço desta amostra estava em €/m (${[am.preco != null ? "tabela " + numPT(am.preco) : "", am.preco_minimo != null ? "mínimo " + numPT(am.preco_minimo) : ""].filter(Boolean).join(", ")}). Preencha a gramagem e a largura e escreva o preço por kg.`; }
   $("#btnApagarAmo").classList.toggle("hidden", !am);
   $("#stockBox").classList.toggle("hidden", !am);
   $("#usoBox").classList.toggle("hidden", !am);
@@ -577,7 +586,7 @@ formAmo.addEventListener("submit", async (ev) => {
   const dados = {};
   CAMPOS_AMO.forEach((c) => { const v = formAmo[c].value.trim(); dados[c] = v === "" ? null : v; });
   NUM_AMO.forEach((c) => { if (dados[c] !== null) dados[c] = Number(dados[c]); });
-  dados.ativa = formAmo.ativa.checked;
+  dados.ativa = formAmo.ativa.checked; dados.preco_unidade = "kg";
   if (linksAmo.invalido()) { $("#amoErro").textContent = "Os links das imagens devem começar por https://"; return; }
   dados.estampada = formAmo.estampada.checked; dados.imagens_links = linksAmo.get() || null;
   $("#btnGuardarAmo").disabled = true;
@@ -1173,7 +1182,7 @@ $("#btnCarConfirmaCli").onclick = async () => { // o cliente provisório só ent
 
 /* -- linhas do pedido -- */
 const novaLinha = (am) => ({ amostra_id: am.id, referencia: am.referencia, descricao: am.descricao, composicao: am.composicao,
-  cor: am.cores || "", obs: am.obs_cliente || "", preco: am.preco ?? null, preco_unidade: am.preco_unidade || "m", cartazes: 1, metros: null });
+  cor: am.cores || "", obs: am.obs_cliente || "", preco: am.preco ?? null, preco_unidade: am.preco_unidade || "kg", cartazes: 1, metros: null });
 function desenharLinhas() {
   $("#carErro").textContent = "";
   const linhas = [...carSel.entries()].sort((a, b) => porRef(a[1], b[1]));
@@ -2473,9 +2482,17 @@ function planearImport(linhas) {
     if (v("ativa") !== "") { const u = impNorm(v("ativa")); if (/^(sim|s|1|true|ativa|ativo|yes)$/.test(u)) dados.ativa = true; else if (/^(nao|n|0|false|inativa|inativo|no)$/.test(u)) dados.ativa = false; else msgs.push(`“Ativa” deve ser Sim ou Não (“${v("ativa")}”)`); }
     let stock; if (col.stock !== undefined) { stock = lerNumImp(v("stock")); if (Number.isNaN(stock) || (stock !== undefined && stock < 0)) { msgs.push(`stock inválido (“${v("stock")}”)`); stock = undefined; } }
     if (msgs.length) return erro(msgs.join("; "));
+    { // preços sempre por kg: se o ficheiro vier em €/m, converte com a gramagem e a largura
+      if (dados.preco_unidade === "m" && (dados.preco !== undefined || dados.preco_minimo !== undefined)) {
+        const g = dados.gramagem ?? (ex && ex.gramagem), l = dados.largura_cm ?? (ex && ex.largura_cm), f = g && l ? g * (l / 100) / 1000 : 0;
+        if (!f) return erro("preço em €/m: faltam a gramagem e a largura para converter em €/kg");
+        ["preco", "preco_minimo"].forEach((c) => { if (dados[c] !== undefined) dados[c] = r2(dados[c] / f); });
+      }
+      dados.preco_unidade = "kg";
+    }
     if (!ex) {
       if (!dados.descricao) return erro("amostra nova sem descrição");
-      res.novas.push({ n, ref, dados: { referencia: ref, preco_unidade: "m", ativa: true, ...dados }, stock: stock && stock > 0 ? stock : 0 });
+      res.novas.push({ n, ref, dados: { referencia: ref, preco_unidade: "kg", ativa: true, ...dados }, stock: stock && stock > 0 ? stock : 0 });
     } else {
       const difs = [];
       Object.entries(dados).forEach(([c, novo]) => {
