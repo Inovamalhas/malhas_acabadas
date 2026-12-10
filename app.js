@@ -732,7 +732,7 @@ function lerCfgEtq() {
 // etiqueta: logotipo grande à esquerda | dados alinhados (referência, artigo, malha, g, l, cor, acabamento) | QR pequeno à direita
 function celulaEtq(am, c) {
   const pad = Math.min(4, Math.max(2.5, c.h * 0.07 + 1)); // +1 mm de margem (a impressora cortava) // folha sem margem: folga interior para o corte/desvio da impressora
-  const inner = c.h - 2 * pad, linha = inner / 7.5; // 7 linhas fixas (a da referência vale 1,5): o que falta não desloca as outras
+  const inner = c.h - 2 * pad, linha = inner / 6.5; // 6 linhas fixas (a do artigo vale 1,5): o que falta não desloca as outras
   const qr = Math.max(9, Math.min(inner * 0.8, c.w * 0.26, 28)), logoH = Math.min(inner * 0.75, (c.w * 0.2) / 0.8); // logotipo e QR equilibrados
   const f1 = Math.min(13, Math.max(6.5, linha * 2.5)), f2 = Math.min(10, Math.max(5, linha * 2));
   const t = (v) => (v === null || v === undefined || String(v).trim() === "" ? "" : esc(String(v).trim()));
@@ -740,8 +740,8 @@ function celulaEtq(am, c) {
   const ln = (rot, v) => `<div class="etq-l">${v ? (rot ? rot + " " : "") + v : ""}</div>`;
   return `<div class="etq" style="width:${c.w}mm;height:${c.h}mm;padding:${pad}mm ${pad + 0.5}mm;--qr:${qr}mm;--f1:${f1}pt;--f2:${f2}pt;--logoh:${logoH}mm;--inner:${inner}mm">
     ${window.LOGO_ETQ ? `<img class="etq-logo" src="${window.LOGO_ETQ}" alt="">` : ""}
-    <div class="etq-grelha"><div class="etq-l etq-ref">${t(am.referencia)}</div>
-      ${ln("", t(am.descricao))}${ln("malha:", t(am.ligamento))}${ln("", t(am.composicao))}${ln("g:", n(am.gramagem) && n(am.gramagem) + " g/m²")}${ln("l:", n(am.largura_cm) && n(am.largura_cm) + " cm")}${ln("", t(am.cores))}</div>
+    <div class="etq-grelha"><div class="etq-l etq-ref">${t(am.descricao)}</div>
+      ${ln("", t(am.referencia))}${ln("", t(am.ligamento))}${ln("", t(am.composicao))}${ln("", n(am.gramagem) && n(am.gramagem) + " g/m²")}${ln("", n(am.largura_cm) && n(am.largura_cm) + " cm")}</div>
     <div class="etq-qr">${qrSvg(qrTexto(am))}</div></div>`;
 }
 function paginasEtq(c) {
