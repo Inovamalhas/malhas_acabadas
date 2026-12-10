@@ -229,6 +229,7 @@
       <div class="grid" id="boxEstamparia">
         <label>Estamparia <input name="estamparia"></label>
         <label>Previsão receção da estamparia <input name="data_prev_rececao_estamparia" type="date"></label>
+        <div id="linksArt" class="orc-links larga"></div>
       </div>
     </fieldset>
 
@@ -267,6 +268,8 @@
       <label>Tipo de malha <input name="ligamento" form="formAmo" placeholder="jersey, interlock, felpa…"></label>
     </div>
     <label class="chk"><input type="checkbox" name="ativa" form="formAmo" checked> Amostra ativa</label>
+    <label class="chk"><input type="checkbox" name="estampada" form="formAmo"> Amostra estampada</label>
+    <div id="boxLinksAmo" class="hidden"><div id="linksAmo" class="orc-links"></div></div>
     <label class="obs-int">🔒 Observações internas <small class="muted">(só aparecem para nós)</small>
       <textarea name="notas" form="formAmo" rows="2"></textarea></label>
     <label class="obs-cli">👁 Observações para o cliente <small class="muted">(aparecem no pedido de cartazes que o cliente recebe)</small>

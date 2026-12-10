@@ -193,3 +193,7 @@ O que mudou:
 - Encomendas: nova coluna **Cor**; com vários artigos na mesma encomenda, n.º/ref./cliente/comercial aparecem só na primeira linha.
 - Orçamentos: **vários links de imagem** por linha de estampado (👁 Ver abre a imagem, 🗑 remove, ＋ Outro link, 💾 Guardar). Cores dos blocos mais distintas.
 - **Reiniciar a numeração dos orçamentos** (apaga os orçamentos de teste): executar `reiniciar_orcamentos.sql` no SQL Editor do Supabase. O próximo será ORC-ano/001.
+
+## Atualização 20 – Links de imagens (OneDrive)
+- **SQL:** executar `migracao_v16.sql` (colunas `imagens_links` em artigos e amostras, `estampada` em amostras).
+- Artigos de encomenda com estamparia e amostras marcadas "Amostra estampada" aceitam vários links; os já guardados ficam bloqueados até premir **✎ Editar**. Igual nos orçamentos.

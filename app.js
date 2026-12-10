@@ -323,6 +323,32 @@ $("#artLista").addEventListener("click", (ev) => {
 });
 $("#btnNovoArt").onclick = () => abrirArt(null);
 
+/* ---------- links de imagens (OneDrive): os já guardados ficam bloqueados até premir "Editar" ---------- */
+function criarLinksEd(host) {
+  let L = [""], B = [false];
+  const valido = (u) => /^https?:\/\/\S+$/i.test(u);
+  const desenhar = () => {
+    host.innerHTML = `<b>Imagens do estampado (links do OneDrive)</b>` + L.map((l, k) => B[k]
+      ? `<div class="orc-lk bloq"><input value="${esc(l)}" readonly aria-label="Link ${k + 1} (bloqueado)"><button type="button" class="btn small" data-v="${k}" title="Abrir a imagem noutro separador">👁 Ver</button><button type="button" class="btn small" data-e="${k}">✎ Editar</button></div>`
+      : `<div class="orc-lk"><input type="url" data-i="${k}" value="${esc(l)}" placeholder="https://…" aria-label="Link ${k + 1}"><button type="button" class="btn small" data-v="${k}" title="Abrir a imagem noutro separador">👁 Ver</button><button type="button" class="btn-lixo" data-r="${k}" title="Remover este link" aria-label="Remover link">🗑</button></div>`).join("")
+      + `<div class="orc-lk-b"><button type="button" class="btn small" data-add>＋ Outro link</button><small class="muted">Os links são guardados com o botão Guardar da janela.</small></div>`;
+  };
+  host.addEventListener("input", (ev) => { const i = ev.target.dataset.i; if (i !== undefined) L[+i] = ev.target.value.trim(); });
+  host.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.v !== undefined) { const u = L[+b.dataset.v] || ""; if (!valido(u)) return toast("Escreva primeiro um link válido (começa por https://)"); window.open(u, "_blank", "noopener,noreferrer"); return; }
+    if (b.dataset.e !== undefined) { B[+b.dataset.e] = false; desenhar(); const i = host.querySelector(`[data-i="${b.dataset.e}"]`); if (i) i.focus(); return; }
+    if (b.dataset.r !== undefined) { L.splice(+b.dataset.r, 1); B.splice(+b.dataset.r, 1); if (!L.length) { L = [""]; B = [false]; } desenhar(); return; }
+    if (b.dataset.add !== undefined) { L.push(""); B.push(false); desenhar(); const t = host.querySelectorAll("[data-i]"); if (t.length) t[t.length - 1].focus(); }
+  });
+  return {
+    set(txt) { L = String(txt || "").split(/\s*\n\s*/).filter(Boolean); if (!L.length) L = [""]; B = L.map(Boolean); desenhar(); },
+    get() { return L.filter(Boolean).join("\n"); },
+    invalido() { return L.some((u) => u && !valido(u)); },
+  };
+}
+const linksArt = criarLinksEd($("#linksArt")), linksAmo = criarLinksEd($("#linksAmo"));
+
 /* ---------- Artigo ---------- */
 const formArt = $("#formArt");
 function ajustarCampos() {
@@ -359,9 +385,11 @@ function abrirArt(a) {
   $("#artErro").textContent = "";
   $("#artTitulo").textContent = a ? "Artigo – " + a.descricao : "Novo artigo" + (atual ? " · enc. " + atual.numero : "");
   preencherSelectAmostras(a ? a.amostra_id : null);
+  linksArt.set("");
   if (a) {
     CAMPOS_ART.forEach((c) => formArt[c].value = a[c] ?? "");
     formArt.tem_estamparia.checked = !!a.tem_estamparia;
+    linksArt.set(a.imagens_links);
   } else if (atual && atual.artigos.length) {
     // novo artigo: sugere a data pedida do artigo anterior (editável)
     formArt.data_pedida_cliente.value = atual.artigos[atual.artigos.length - 1].data_pedida_cliente ?? "";
@@ -378,6 +406,8 @@ formArt.addEventListener("submit", async (ev) => {
   CAMPOS_ART.forEach((c) => { const v = formArt[c].value; dados[c] = v === "" ? null : v; });
   ["quantidade_kg", "gramagem", "largura_cm"].forEach((c) => { dados[c] = dados[c] === null ? null : Number(dados[c]); });
   dados.tem_estamparia = formArt.tem_estamparia.checked;
+  if (linksArt.invalido()) { $("#artErro").textContent = "Os links das imagens devem começar por https://"; return; }
+  dados.imagens_links = linksArt.get() || null;
   if (dados.origem_malha !== "subcontratada") dados.malharia = null;
   if (!dados.tem_estamparia) { dados.estamparia = null; dados.data_prev_rececao_estamparia = null; }
   if (dados.estado === "estamparia" && !dados.tem_estamparia) {
@@ -523,6 +553,7 @@ $("#listaAmo").addEventListener("click", (ev) => {
 const formAmo = $("#formAmo");
 const CAMPOS_AMO = ["referencia", "descricao", "composicao", "gramagem", "largura_cm", "ligamento", "acabamento", "cores",
   "preco", "preco_minimo", "preco_unidade", "stock_minimo_m", "localizacao", "fornecedor", "notas", "obs_cliente"];
+formAmo.estampada.addEventListener("change", () => $("#boxLinksAmo").classList.toggle("hidden", !formAmo.estampada.checked));
 const NUM_AMO = ["gramagem", "largura_cm", "preco", "preco_minimo", "stock_minimo_m"];
 
 function abrirAmo(am) {
@@ -530,8 +561,9 @@ function abrirAmo(am) {
   formAmo.reset();
   $("#amoErro").textContent = "";
   $("#amoTitulo").textContent = am ? "Amostra " + am.referencia : "Nova amostra";
-  if (am) { CAMPOS_AMO.forEach((c) => formAmo[c].value = am[c] ?? ""); formAmo.ativa.checked = !!am.ativa; }
-  else formAmo.ativa.checked = true;
+  if (am) { CAMPOS_AMO.forEach((c) => formAmo[c].value = am[c] ?? ""); formAmo.ativa.checked = !!am.ativa; formAmo.estampada.checked = !!am.estampada; linksAmo.set(am.imagens_links); }
+  else { formAmo.ativa.checked = true; linksAmo.set(""); }
+  $("#boxLinksAmo").classList.toggle("hidden", !formAmo.estampada.checked);
   $("#btnApagarAmo").classList.toggle("hidden", !am);
   $("#stockBox").classList.toggle("hidden", !am);
   $("#usoBox").classList.toggle("hidden", !am);
@@ -546,6 +578,8 @@ formAmo.addEventListener("submit", async (ev) => {
   CAMPOS_AMO.forEach((c) => { const v = formAmo[c].value.trim(); dados[c] = v === "" ? null : v; });
   NUM_AMO.forEach((c) => { if (dados[c] !== null) dados[c] = Number(dados[c]); });
   dados.ativa = formAmo.ativa.checked;
+  if (linksAmo.invalido()) { $("#amoErro").textContent = "Os links das imagens devem começar por https://"; return; }
+  dados.estampada = formAmo.estampada.checked; dados.imagens_links = linksAmo.get() || null;
   $("#btnGuardarAmo").disabled = true;
   const novo = !amoAtual;
   const q = novo ? db.from("amostras").insert(dados).select().single()
@@ -1690,7 +1724,7 @@ const porPos = (a, b) => (a.posicao || 0) - (b.posicao || 0) || String(a.criado_
 const numOrc = (o) => `ORC-${new Date(o.criado_em || Date.now()).getFullYear()}/${o.seq ? String(o.seq).padStart(3, "0") : "novo"}`;
 const nomeCor = (c) => (c.tipo === "especifica" ? "Cor especial" + (c.cor_nome ? ": " + c.cor_nome : "") : NOME_TIPO[c.tipo] || c.tipo)
   + (c.estampado ? " · Estampado" + (c.estampado_ref ? " " + c.estampado_ref : "") : "");
-const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", _links: [""], acab_interno: "", obs_interna: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
+const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", _links: [""], _lock: [false], acab_interno: "", obs_interna: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
 let orcSnap = ""; // o que, se mudar, anula as aprovações (não inclui a seleção do que se envia nem as obs. internas)
 const snapOrc = (e) => JSON.stringify([e.cliente_id, e.cliente, e.contacto, e.telefone, e.email, e.morada, e.comercial_id, e.info_cliente,
   e.artigos.map((a) => [a.referencia, a.descricao, a.tipo_malha, a.composicao, a.gramagem, a.largura_cm, a.acabamento, a.obs, a.preco_unidade,
@@ -1769,7 +1803,7 @@ const artigoVazio = (am) => ({ id: uid(), amostra_id: am ? am.id : null, referen
   largura_cm: am && am.largura_cm !== undefined ? am.largura_cm : null, acabamento: (am && am.acabamento) || "",
   obs: (am && am.obs_cliente) || "", preco_unidade: "kg", cores: [] });
 function prepararED(o) {
-  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c._links = String(c.estampado_link).split(/\s*\n\s*/).filter(Boolean); if (!c._links.length) c._links = [""]; c.obs_interna = [c.acab_interno, c.obs_interna].filter(Boolean).join(" · "); c.acab_interno = ""; }); });
+  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c._links = String(c.estampado_link).split(/\s*\n\s*/).filter(Boolean); if (!c._links.length) c._links = [""]; c._lock = c._links.map(Boolean); c.obs_interna = [c.acab_interno, c.obs_interna].filter(Boolean).join(" · "); c.acab_interno = ""; }); });
   orcSnap = snapOrc(ED);
   ED.origArt = new Set(ED.artigos.map((a) => a.id));
   ED.origCor = new Set(ED.artigos.flatMap((a) => a.cores.map((c) => c.id)));
@@ -1907,7 +1941,9 @@ const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="o
     <button type="button" class="btn-lixo" data-rm-cor="${c.id}" title="Remover esta linha" aria-label="Remover linha">🗑</button></div>
   ${c.estampado ? `<div class="orc-est"><label class="orc-ref">Referência do estampado <input data-ce="estampado_ref" value="${esc(c.estampado_ref)}" placeholder="ex.: EST-123"></label>
     <div class="orc-links"><b>Imagens do estampado (links do OneDrive)</b>
-      ${(c._links || [""]).map((l, k) => `<div class="orc-lk"><input data-lk="${k}" type="url" value="${esc(l)}" placeholder="https://…" aria-label="Link ${k + 1}">
+      ${(c._links || [""]).map((l, k) => (c._lock || [])[k] ? `<div class="orc-lk bloq"><input value="${esc(l)}" readonly aria-label="Link ${k + 1} (bloqueado)">
+        <button type="button" class="btn small" data-lk-ver="${k}" title="Abrir a imagem noutro separador">👁 Ver</button>
+        <button type="button" class="btn small" data-lk-edit="${k}">✎ Editar</button></div>` : `<div class="orc-lk"><input data-lk="${k}" type="url" value="${esc(l)}" placeholder="https://…" aria-label="Link ${k + 1}">
         <button type="button" class="btn small" data-lk-ver="${k}" title="Abrir a imagem noutro separador">👁 Ver</button>
         <button type="button" class="btn-lixo" data-lk-rm="${k}" title="Remover este link" aria-label="Remover link">🗑</button></div>`).join("")}
       <div class="orc-lk-b"><button type="button" class="btn small" data-lk-add>＋ Outro link</button><button type="button" class="btn small primary" data-lk-save>💾 Guardar</button></div></div></div>` : ""}
@@ -2015,7 +2051,7 @@ $("#orcArtigos").addEventListener("click", async (ev) => {
     if (c && temPrecos(c) && !confirm("Esta linha já tem preços. Remover mesmo?")) return;
     a.cores = a.cores.filter((x) => x.id !== rs.dataset.rmCor); desenharOrcArtigos(); refrescarOrc23(); orcSujo = true; return;
   }
-  const lkb = ev.target.closest("[data-lk-ver],[data-lk-rm],[data-lk-add],[data-lk-save]");
+  const lkb = ev.target.closest("[data-lk-ver],[data-lk-rm],[data-lk-add],[data-lk-save],[data-lk-edit]");
   if (lkb) {
     const row = lkb.closest(".orc-cor-l"), a = ED.artigos[+lkb.closest(".orc-art").dataset.i], c = a.cores.find((x) => x.id === row.dataset.c); if (!c) return;
     const sinc = () => { c.estampado_link = c._links.filter(Boolean).join("\n"); orcSujo = true; };
@@ -2024,8 +2060,9 @@ $("#orcArtigos").addEventListener("click", async (ev) => {
       if (!/^https?:\/\/\S+$/i.test(u)) return toast("Escreva primeiro um link válido (começa por https://)");
       window.open(u, "_blank", "noopener,noreferrer"); return;
     }
-    if (lkb.dataset.lkRm !== undefined) { c._links.splice(+lkb.dataset.lkRm, 1); if (!c._links.length) c._links = [""]; sinc(); desenharOrcArtigos(); return; }
-    if (lkb.dataset.lkAdd !== undefined) { c._links.push(""); desenharOrcArtigos(); const ins = $("#orcArtigos").querySelectorAll(`[data-c="${c.id}"] [data-lk]`); if (ins.length) ins[ins.length - 1].focus(); return; }
+    if (lkb.dataset.lkEdit !== undefined) { c._lock[+lkb.dataset.lkEdit] = false; desenharOrcArtigos(); const i = $("#orcArtigos").querySelector(`[data-c="${c.id}"] [data-lk="${lkb.dataset.lkEdit}"]`); if (i) i.focus(); return; }
+    if (lkb.dataset.lkRm !== undefined) { c._links.splice(+lkb.dataset.lkRm, 1); c._lock.splice(+lkb.dataset.lkRm, 1); if (!c._links.length) { c._links = [""]; c._lock = [false]; } sinc(); desenharOrcArtigos(); return; }
+    if (lkb.dataset.lkAdd !== undefined) { c._links.push(""); c._lock.push(false); desenharOrcArtigos(); const ins = $("#orcArtigos").querySelectorAll(`[data-c="${c.id}"] [data-lk]`); if (ins.length) ins[ins.length - 1].focus(); return; }
     sinc(); await guardarOrc(); return;
   }
   const ps = ev.target.closest("[data-passo]");

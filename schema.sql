@@ -416,3 +416,8 @@ alter table public.orcamentos_cores add column if not exists gerencia_aprovado_p
 alter table public.orcamentos_cores add column if not exists gerencia_aprovado_em timestamptz;
 alter table public.orcamentos_artigos alter column preco_unidade set default 'kg';
 notify pgrst, 'reload schema';
+-- v16: links de imagens (OneDrive) em artigos de encomendas e amostras estampadas (um link por linha)
+alter table public.artigos  add column if not exists imagens_links text;
+alter table public.amostras add column if not exists estampada boolean not null default false;
+alter table public.amostras add column if not exists imagens_links text;
+notify pgrst, 'reload schema';

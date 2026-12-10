@@ -533,3 +533,6 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 .orc-reg-ok{background:#dcfce7;border-radius:999px;padding:.1rem .6rem}
 .orc-int{background:#fefce8;border:2px dashed #ca8a04}
 .orc-e-art{border-color:#86efac;background:#f0fdf4}
+
+.orc-lk.bloq input{background:#f3f4f6;color:#374151;cursor:default}
+.orc-links.larga{grid-column:1/-1}
