@@ -1781,7 +1781,7 @@ async function abrirOrc(o) {
     prepararED(o);
   } else {
     prepararED({ id: uid(), novo: true, cliente_id: null, provisorio: false, cliente: "", morada: "", contacto: "", telefone: "", email: "", comercial_id: null, comercial: "",
-      estado: "rascunho", obs_internas: "", info_cliente: "Preços válidos por 3 meses", artigos: [], criado_em: new Date().toISOString() });
+      estado: "rascunho", obs_internas: "", info_cliente: "", artigos: [], criado_em: new Date().toISOString() });
     ED.novo = true;
   }
   const f = $("#formOrc"); f.reset(); $("#orcErro").textContent = ""; $("#orcInfo").textContent = "";
@@ -2301,8 +2301,8 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
     y += 16;
   });
   // informações gerais para o cliente (não específicas de um artigo)
-  const infoC = String(o.info_cliente || "").trim();
-  if (infoC) {
+  const VALIDADE = "Preços válidos por 3 meses", infoC = [VALIDADE, ...String(o.info_cliente || "").split("\n").map((t) => t.trim()).filter((t) => t && t.toLowerCase().replace(/\.$/, "") !== VALIDADE.toLowerCase())].join("\n");
+  { // a validade aparece sempre; o que o comercial escrever vem noutras linhas
     const ls = infoC.split("\n").flatMap((t) => pdf.quebrar(t || " ", CW - 2 * 14 - 5, 10, false)), h = 34 + ls.length * 13 + 8;
     if (y + h > lim && y > topo + 5) novaPagina();
     pdf.rect(M, y, CW, h, CLARO); pdf.rect(M, y, 5, h, BLUE);
