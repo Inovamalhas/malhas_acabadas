@@ -453,3 +453,60 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 .etq-l{font-size:var(--f2);line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0}
 .etq-l.etq-ref{font-size:var(--f1);font-weight:700;line-height:1}
 .etq-qr{margin-left:auto}
+
+/* ---------- v18: listas por linhas (em vez de quadros) ---------- */
+.lista{display:block;padding:0 1rem 5rem}
+.lista>.vazio{padding:1.2rem;text-align:center}
+.lin,.lin-cab{display:grid;grid-template-columns:var(--cols);column-gap:.9rem;align-items:center;padding:.5rem .8rem;box-sizing:border-box}
+.lin{background:#fff;border-bottom:1px solid #e5e7eb;border-left:8px solid var(--c,#9ca3af);cursor:pointer;font-size:14px;min-height:2.6rem}
+.lin:hover{background:#eef4fa}
+.lin>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lin-cab{background:#e9eaed;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.02em;color:#374151;border-left:8px solid transparent;border-radius:10px 10px 0 0;position:sticky;top:0;z-index:3}
+.lin-cab>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lin.rep>span:nth-child(-n+4){color:#9ca3af}
+.lin.rep .c-num b{font-weight:400}
+.lin.mau{background:#fff7f7}
+.lin .c-num{color:#103e62}
+.situ{display:inline-block;border-radius:999px;padding:.05rem .65rem;font-size:12.5px;font-weight:700;color:var(--c,#374151);background:color-mix(in srgb,var(--c,#6b7280) 14%,#fff);border:1px solid color-mix(in srgb,var(--c,#6b7280) 40%,#fff)}
+.lin-enc{--cols:6.5rem 7rem minmax(8rem,1.2fr) 7.5rem 8rem minmax(9rem,1.6fr) 6.6rem 7.6rem}
+.lin-amo{--cols:5.5rem minmax(9rem,1.3fr) 6.5rem minmax(8rem,1fr) 4rem 5rem minmax(6rem,.8fr) 6rem 5rem 2rem;--c:#16a34a}
+.lin-amo.s-baixo{--c:#f59e0b}.lin-amo.s-zero{--c:#dc2626}.lin-amo.inativa{opacity:.6}
+.lin-amo .stock{font-weight:700}
+.lin-car{--cols:minmax(10rem,1.5fr) 8rem 7rem 6rem minmax(8rem,1fr) 5rem 6.5rem 2rem;--c:#6b7280}
+.lin-car.est-a_preparar{--c:#ea580c}.lin-car.est-enviado{--c:#16a34a}
+.situ.car-rascunho{--c:#6b7280}.situ.car-a_preparar{--c:#ea580c}.situ.car-enviado{--c:#16a34a}
+.lin-orc{--cols:7.5rem minmax(10rem,1.5fr) 8rem 10rem 6.5rem 6rem 6.5rem 2rem;--c:#6b7280}
+.lin-orc.est-submetido{--c:#2563eb}.lin-orc.est-aprovado{--c:#16a34a}.lin-orc.est-enviado{--c:#103e62}
+.situ.orc-rascunho{--c:#6b7280}.situ.orc-submetido{--c:#2563eb}.situ.orc-aprovado{--c:#16a34a}.situ.orc-enviado{--c:#103e62}
+@media(max-width:900px){
+  .lin-cab{display:none}
+  .lin{display:flex;flex-wrap:wrap;column-gap:.7rem;row-gap:.1rem;border-left-width:6px;padding:.45rem .6rem}
+  .lin>span{white-space:normal;overflow:visible}
+  .lin>span[data-l]::before{content:attr(data-l) " ";color:#6b7280;font-size:.85em}
+  .lin .c-cli{flex:1 1 40%}
+  .lin-enc .c-art{flex:1 1 100%}
+  .lin.rep>span:nth-child(-n+4){display:none}
+  .lin>span:last-child:has(.btn-lixo){margin-left:auto}
+}
+
+/* v19: preço dentro de cada linha de cor */
+.orc-cor-l.reg{border-color:#86efac}
+.orc-cor-num{color:#1d4ed8;margin-right:.2rem}
+.orc-pb{display:grid;gap:.45rem;margin-top:.5rem;padding-top:.5rem;border-top:1px dashed #bfdbfe}
+.orc-pb-g{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.4rem .7rem;padding:.45rem .6rem;border-radius:8px;background:#eff6ff;border:2px solid #bfdbfe}
+.orc-cor-l.reg .orc-pb-g{background:#f0fdf4;border-color:#86efac}
+.orc-pb .orc-rot{font-weight:700;font-size:13px;align-self:center}
+.orc-num{display:grid;gap:.15rem;font-size:12.5px;color:#374151}
+.orc-num input{width:7.4rem;max-width:100%}
+.orc-num.ro input{background:#f3f4f6;color:#4b5563;border-style:dashed;cursor:default}
+.orc-reg-ok{color:#15803d;font-weight:700;align-self:center}
+.orc-int{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:flex-end;margin-top:.5rem;padding:.4rem .6rem;border-radius:8px;background:#fefce8;border:1px dashed #ca8a04}
+.orc-int label{display:grid;gap:.15rem;font-size:12.5px;flex:1;min-width:11rem}
+.orc-lock{font-weight:700;font-size:12.5px;color:#854d0e;align-self:center}
+.orc-ajuste .orc-num input{width:6.6rem}
+@media(max-width:640px){.orc-num input{width:6rem}.orc-ajuste .orc-num input{width:5.6rem}}
+.fs.orc1,.fs.orc3{min-width:0}
+.orc-dest label.chk{white-space:normal;flex-wrap:wrap;align-items:flex-start}
+.orc-dest label.chk small{flex-basis:100%}
+.orc-dest input#orcCopias{max-width:100%}
+@media(max-width:640px){.orc-ajuste .orc-val{flex:1 1 40%;min-width:0;white-space:normal}.orc-ajuste .orc-aviso{flex:1 1 100%}}

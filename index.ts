@@ -1,6 +1,6 @@
 // Função do Supabase: envia o ORÇAMENTO (PDF em anexo).
 // - Só aceita pedidos de utilizadores com sessão válida (login na app).
-// - Só envia se o orçamento estiver aprovado pelo comercial E pela gerência (verificado na base de dados).
+// - Só envia se o orçamento estiver aprovado pelo comercial e todas as linhas a enviar estiverem registadas pela gerência (verificado na base de dados).
 // - O utilizador que envia + cópias (ex.: geral@inovamalhas.pt, joao.castro@inovamalhas.pt; máx. 8) recebem um email
 //   "[Cópia interna]" com o PDF e as observações internas.
 // - O cliente só recebe o email (sem observações internas) se "enviar_cliente" for verdadeiro.
@@ -39,7 +39,7 @@ export async function handler(req: Request): Promise<Response> {
     if (!u.ok) return json({ erro: "Sessão inválida. Volte a entrar na app." }, 401);
     const user = await u.json();
 
-    const { orcamento_id, assunto, mensagem, copias, enviar_cliente: enviar_cliente_in, pdf_base64, pdf_nome, obs_internas, comercial, tipo } = await req.json();
+    const { orcamento_id, assunto, mensagem, copias, enviar_cliente: enviar_cliente_in, pdf_base64, pdf_nome, obs_internas, comercial, tipo, linhas_internas } = await req.json();
     const pedido = tipo === "pedido"; // aviso de pedido criado (PDF provisório, sem preços): só equipa, sem exigir aprovações
     const enviar_cliente = !pedido && !!enviar_cliente_in;
     if (!UUID.test(String(orcamento_id))) return json({ erro: "Orçamento inválido." }, 400);
@@ -50,6 +50,10 @@ export async function handler(req: Request): Promise<Response> {
     if (!b64 || b64.length > 7_000_000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return json({ erro: "PDF em falta ou inválido." }, 400);
     const nomePdf = String(pdf_nome ?? "orcamento.pdf").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "orcamento.pdf";
     const obsInt = String(obs_internas ?? "").trim();
+    // acabamento / observações INTERNOS por linha de cor (só vão no email da equipa)
+    const linhasIntern: string[] = (Array.isArray(linhas_internas) ? linhas_internas : []).slice(0, 80).map((l: any) =>
+      [String(l?.ref ?? "").slice(0, 80), l?.acabamento ? `Acabamento: ${String(l.acabamento).slice(0, 300)}` : "", l?.obs ? `Obs.: ${String(l.obs).slice(0, 500)}` : ""].filter(Boolean).join(" · "))
+      .filter((t: string) => t.includes("Acabamento:") || t.includes("Obs.:"));
     const com = String(comercial ?? "").trim().slice(0, 120);
     if (obsInt.length > 4000) return json({ erro: "Observações internas demasiado longas." }, 400);
     const extra = Array.isArray(copias) ? copias.map((e) => String(e).trim()).filter(Boolean) : [];
@@ -64,8 +68,14 @@ export async function handler(req: Request): Promise<Response> {
     const linhas = r.ok ? await r.json() : [];
     if (!linhas.length) return json({ erro: "Orçamento não encontrado." }, 404);
     const o = linhas[0];
-    if (!pedido && (!o.aprov_comercial_em || !o.aprov_orcamentista_em)) {
-      return json({ erro: "O orçamento ainda não está aprovado pelo comercial e pela gerência." }, 400);
+    // linhas a enviar (incluir = true) que a gerência ainda não registou
+    const rc = await rest(`orcamentos_cores?select=id,incluir,gerencia_aprovado_em,orcamentos_artigos!inner(orcamento_id)&orcamentos_artigos.orcamento_id=eq.${orcamento_id}&incluir=eq.true`);
+    const incl: Array<{ gerencia_aprovado_em: string | null }> = rc.ok ? await rc.json() : [];
+    const porRegistar = incl.filter((x) => !x.gerencia_aprovado_em).length;
+    if (!pedido) {
+      if (!o.aprov_comercial_em) return json({ erro: "O orçamento ainda não está aprovado pelo comercial." }, 400);
+      if (!incl.length) return json({ erro: "Não há linhas selecionadas para enviar." }, 400);
+      if (porRegistar) return json({ erro: `Há ${porRegistar} linha(s) por registar pela gerência.` }, 400);
     }
     const destinoCliente = String(o.email ?? "").trim();
     if (enviar_cliente && !EMAIL.test(destinoCliente)) return json({ erro: "O email do cliente não é válido." }, 400);
@@ -108,13 +118,13 @@ export async function handler(req: Request): Promise<Response> {
       const quem = nomeU ? `${nomeU} (${user?.email ?? ""})` : String(user?.email ?? "utilizador desconhecido");
       const aprov = pedido ? ["Estado: aguarda indicação de preços (gerência)."] : [
         `Aprovado pelo comercial: ${o.aprov_comercial_por ?? ""} · ${fmtData(o.aprov_comercial_em)}`,
-        `Aprovado pela gerência: ${o.aprov_orcamentista_por ?? ""} · ${fmtData(o.aprov_orcamentista_em)}`,
+        `Preços registados pela gerência: ${incl.length} linha(s).`,
       ];
       const dest = enviar_cliente ? `Enviado também ao cliente (${destinoCliente}).` : "NÃO foi enviado ao cliente (apenas à equipa).";
       const linhasInt = [com ? `Comercial: ${com}` : "", `Enviado por: ${quem}`, ...aprov, dest].filter(Boolean);
-      const textoInt = String(mensagem) + `\n\n----------------------------------------\nINFORMAÇÃO INTERNA (não enviada ao cliente)\n${linhasInt.join("\n")}${obsInt ? `\n\nObservações internas:\n${obsInt}` : ""}`;
+      const textoInt = String(mensagem) + `\n\n----------------------------------------\nINFORMAÇÃO INTERNA (não enviada ao cliente)\n${linhasInt.join("\n")}${linhasIntern.length ? `\n\nLinhas (acabamento / observações internas):\n- ${linhasIntern.join("\n- ")}` : ""}${obsInt ? `\n\nObservações internas:\n${obsInt}` : ""}`;
       const htmlInt = `<div style="max-width:600px">${paraHtml(String(mensagem))}</div>` +
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">INFORMAÇÃO INTERNA</b> <i>(não enviada ao cliente)</i><br>${linhasInt.map((l) => esc(l)).join("<br>")}${obsInt ? `<br><br><b>Observações internas:</b><br>${esc(obsInt).replace(/\n/g, "<br>")}` : ""}</td></tr></table>`;
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin-top:8px"><tr><td style="box-sizing:border-box;border:2px dashed #103E62;background:#f4f7fa;padding:10px 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#111827;word-break:break-word;overflow-wrap:anywhere"><b style="color:#103E62">INFORMAÇÃO INTERNA</b> <i>(não enviada ao cliente)</i><br>${linhasInt.map((l) => esc(l)).join("<br>")}${linhasIntern.length ? `<br><br><b>Linhas (acabamento / observações internas):</b><br>${linhasIntern.map((l) => "• " + esc(l)).join("<br>")}` : ""}${obsInt ? `<br><br><b>Observações internas:</b><br>${esc(obsInt).replace(/\n/g, "<br>")}` : ""}</td></tr></table>`;
       const paraEquipa: Record<string, unknown> = {
         from, to: equipa, subject: `${pedido ? "" : "[Cópia interna] "}${String(assunto)}`, text: textoInt, html: htmlInt, attachments: anexos,
       };

@@ -145,7 +145,7 @@ function desenhar() {
   const proxPedida = (e) => e.artigos.filter((a) => a.estado !== "concluida" && a.data_pedida_cliente)
     .map((a) => a.data_pedida_cliente).sort()[0] || "9999";
   lista.sort(ord === "num_asc" ? porNum : ord === "pedida" ? (a, b) => proxPedida(a).localeCompare(proxPedida(b)) || porNum(a, b) : (a, b) => porNum(b, a));
-  $("#lista").innerHTML = lista.length ? lista.map(cartao).join("") : `<div class="vazio">Sem encomendas.</div>`;
+  $("#lista").innerHTML = lista.length ? CAB_ENC + lista.map(linhasEnc).join("") : `<div class="vazio">Sem encomendas.</div>`;
 }
 
 function passo(a, titulo, campo, cor) {
@@ -196,27 +196,18 @@ function blocoArtigo(a) {
 }
 
 const refsAmostras = (e) => [...new Set(e.artigos.map(refAmostra).filter(Boolean))].join(", ");
-function cartao(e) {
-  // resumo: quantos artigos em cada etapa
-  const chips = ETAPAS.map((s) => {
-    const n = e.artigos.filter((a) => a.estado === s).length;
-    return n ? `<button type="button" class="chip ${filtro === s ? "ativo" : ""}" data-filtro="${s}" style="--c:${CORES[s]}" title="Mostrar só artigos nesta etapa">${n} ${NOMES[s].replace(/^\d · /, "")}</button>` : "";
+const CAB_ENC = `<div class="lin-cab lin-enc"><span>N.º enc.</span><span>Ref. cliente</span><span>Cliente</span><span>Comercial</span><span>Situação</span><span>Artigo</span><span>Data cliente</span><span>Prazo entrega</span></div>`;
+// uma linha por artigo (só o essencial; o resto vê-se ao abrir a encomenda)
+function linhasEnc(e) {
+  const vis = ETAPAS.includes(filtro) ? e.artigos.filter((a) => a.estado === filtro) : e.artigos;
+  const com = comNome(comIdEnc(e)), cab = (rep) => `<span class="c-num" data-l="Enc."><b>${esc(e.numero)}</b></span><span data-l="Ref.">${esc(e.ref_cliente || "—")}</span><span class="c-cli">${esc(e.cliente)}</span><span data-l="💼">${esc(com || "—")}</span>`;
+  if (!vis.length) return `<div class="lin lin-enc ${encComAtraso(e) ? "mau" : ""}" data-id="${e.id}">${cab(false)}<span class="muted">—</span><span class="muted c-art">Sem artigos</span><span>—</span><span>—</span></div>`;
+  return vis.map((a, k) => {
+    const mau = artComAtraso(a) || foraDoPedido(a);
+    return `<div class="lin lin-enc ${k ? "rep" : ""} ${mau ? "mau" : ""}" data-id="${e.id}" style="--c:${CORES[a.estado]}">${cab(k > 0)}
+      <span><span class="situ" style="--c:${CORES[a.estado]}">${esc(NOMES[a.estado].replace(/^\d · /, ""))}</span></span>
+      <span class="c-art">${esc(a.descricao)}</span><span data-l="Cliente">${fmtData(a.data_pedida_cliente)}</span><span data-l="Entrega"><b>${fmtData(a.data_prev_entrega_cliente)}</b>${mau ? " ⚠" : ""}</span></div>`;
   }).join("");
-  // com um filtro de etapa ativo, mostra só os artigos dessa etapa
-  const visiveis = ETAPAS.includes(filtro) ? e.artigos.filter((a) => a.estado === filtro) : e.artigos;
-  const ocultos = e.artigos.length - visiveis.length;
-  return `<div class="card ${encComAtraso(e) ? "tem-atraso" : ""}" data-id="${e.id}">
-    <div class="card-head" data-enc="${e.id}">
-      <div class="linha1"><span class="ref">${esc(e.numero)}${e.ref_cliente ? ` <span class="muted">· Ref. ${esc(e.ref_cliente)}</span>` : ""}</span>
-        ${encComAtraso(e) ? `<span class="alerta">⚠ atraso</span>` : ""}</div>
-      ${e.nome ? `<div class="enc-nome">${esc(e.nome)}</div>` : ""}
-      <div class="sub">${esc(e.cliente)}${comNome(comIdEnc(e)) ? ` · <span class="tag-com">💼 ${esc(comNome(comIdEnc(e)))}</span>` : ""} · ${e.artigos.length} artigo${e.artigos.length === 1 ? "" : "s"}</div>
-      ${refsAmostras(e) ? `<div class="sub enc-amo">🧵 Amostra: <b>${esc(refsAmostras(e))}</b></div>` : ""}
-      <div class="chips">${chips}</div>
-    </div>
-    ${visiveis.length ? visiveis.map(blocoArtigo).join("") : `<div class="vazio-art">Sem artigos – toque para adicionar.</div>`}
-    ${ocultos ? `<button type="button" class="ocultos" data-filtro="todas">+ ${ocultos} artigo${ocultos === 1 ? "" : "s"} noutras etapas · ver todos</button>` : ""}
-  </div>`;
 }
 
 function mudarFiltro(id) {
@@ -230,19 +221,8 @@ $("#tabs").addEventListener("click", (ev) => {
 });
 
 $("#lista").addEventListener("click", (ev) => {
-  const fl = ev.target.closest("[data-filtro]"); // botões de situação nos cartões
-  if (fl) return mudarFiltro(fl.dataset.filtro);
-  const rc = ev.target.closest("[data-recuar]");
-  if (rc) return recuar(rc.dataset.recuar);
-  const av = ev.target.closest("[data-avancar]");
-  if (av) return avancar(av.dataset.avancar);
-  const art = ev.target.closest("[data-art]");
-  if (art) {
-    const e = encomendas.find((x) => x.id === art.closest(".card").dataset.id);
-    atual = e; return abrirArt(e.artigos.find((a) => a.id === art.dataset.art));
-  }
-  const card = ev.target.closest(".card");
-  if (card) abrirEnc(encomendas.find((x) => x.id === card.dataset.id));
+  const l = ev.target.closest(".lin[data-id]");
+  if (l) abrirEnc(encomendas.find((x) => x.id === l.dataset.id));
 });
 
 async function avancar(id) {
@@ -513,27 +493,20 @@ function desenharAmostras() {
   $("#resumoAmo").innerHTML = `<span><b>${ativas.length}</b> referências ativas</span>
     <span class="s-baixo"><b>${nBaixo}</b> com stock baixo</span><span class="s-zero"><b>${nZero}</b> sem stock</span>
     <span><b>${numPT(total, 1)} m</b> em stock</span>`;
-  $("#listaAmo").innerHTML = lista.length ? lista.map(cartaoAmo).join("")
+  $("#listaAmo").innerHTML = lista.length ? CAB_AMO + lista.map(cartaoAmo).join("")
     : `<div class="vazio">${amostras.length ? "Nenhuma amostra com estes filtros." : "Ainda não há amostras. Toque em “+ Nova amostra”."}</div>`;
 }
 
+const CAB_AMO = `<div class="lin-cab lin-amo"><span>Ref.</span><span>Artigo</span><span>Tipo de malha</span><span>Composição</span><span>g/m²</span><span>Largura</span><span>Cor</span><span>Preço</span><span>Stock</span><span></span></div>`;
 function cartaoAmo(am) {
-  const st = estadoStock(am), s = stockDe(am), usos = usosDe(am).length;
-  // chips coloridos como os painéis da ficha: composição (violeta), gramagem/largura/ligamento/acabamento (azul)
-  const carac = [[am.composicao, "c-comp"], [am.gramagem ? `${numPT(am.gramagem, 1)} g/m²` : "", "c-med"], [am.largura_cm ? `${numPT(am.largura_cm, 1)} cm` : "", "c-med"],
-    [am.ligamento, "c-acab"], [(am.acabamento || "").split("\n")[0].slice(0, 34), "c-acab"]].filter((c) => c[0]);
-  return `<div class="card amo s-${st} ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
-    <div class="linha1"><span class="ref">${esc(am.referencia)}</span><span class="linha-dir"><span class="stock s-${st}">${numPT(s)} m</span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>
-    <div class="sub">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</div>
-    ${carac.length ? `<div class="carac">${carac.map((c) => `<span class="${c[1]}">${esc(c[0])}</span>`).join("")}</div>` : ""}
-    <div class="amo-info">
-      ${am.preco != null ? `<span>💶 ${numPT(am.preco)} €/${am.preco_unidade}</span>` : ""}
-      ${am.localizacao ? `<span>📍 ${esc(am.localizacao)}</span>` : ""}
-      ${am.cores ? `<span>🎨 ${esc(am.cores)}</span>` : ""}
-      ${usos ? `<span>📦 ${usos} artigo${usos === 1 ? "" : "s"} em encomendas</span>` : ""}
-    </div>
-    ${st !== "ok" ? `<div class="aviso-stock s-${st}">${st === "zero" ? "Sem stock" : `Stock baixo (mínimo ${numPT(am.stock_minimo_m)} m)`}</div>` : ""}
-  </div>`;
+  const st = estadoStock(am), s = stockDe(am), tip = st === "zero" ? "Sem stock" : st === "baixo" ? `Stock baixo (mínimo ${numPT(am.stock_minimo_m)} m)` : "";
+  return `<div class="lin lin-amo s-${st} ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
+    <span class="c-num" data-l="Ref."><b>${esc(am.referencia)}</b></span><span class="c-cli">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</span>
+    <span data-l="Malha">${esc(am.ligamento || "—")}</span><span data-l="Comp.">${esc(am.composicao || "—")}</span>
+    <span data-l="g/m²">${am.gramagem ? numPT(am.gramagem, 1) : "—"}</span><span data-l="Larg.">${am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"}</span>
+    <span data-l="Cor">${esc(am.cores || "—")}</span><span data-l="Preço">${am.preco != null ? numPT(am.preco) + " €/" + am.preco_unidade : "—"}</span>
+    <span class="stock s-${st}" title="${esc(tip)}">${numPT(s)} m</span>
+    <span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>`;
 }
 
 $("#pesqAmo").addEventListener("input", desenharAmostras);
@@ -1079,19 +1052,19 @@ function desenharCartazes() {
     return [p.cliente, p.contacto, p.comercial, ...(p.cartazes_itens || []).flatMap((i) => [i.referencia, i.descricao])]
       .some((v) => (v || "").toLowerCase().includes(q));
   });
-  $("#listaCar").innerHTML = lista.length ? lista.map(cartaoCar).join("")
+  $("#listaCar").innerHTML = lista.length ? CAB_CAR + lista.map(cartaoCar).join("")
     : `<div class="vazio">${pedidos.length ? "Nenhum pedido com estes filtros." : "Ainda não há pedidos de cartazes. Toque em “📋 Pedido de cartazes”."}</div>`;
 }
+const CAB_CAR = `<div class="lin-cab lin-car"><span>Cliente</span><span>Comercial</span><span>Estado</span><span>Data</span><span>Referências</span><span>Cartazes</span><span>Email</span><span></span></div>`;
 function cartaoCar(p) {
-  const it = [...(p.cartazes_itens || [])].sort(porRef);
-  const criado = new Date(p.criado_em).toLocaleDateString("pt-PT");
-  return `<div class="card car est-${p.estado}" data-car="${p.id}">
-    <div class="linha1"><span class="ref">${p.cliente === SEM_NOME ? "📇 " : ""}${esc(p.cliente)}${p.cliente === SEM_NOME ? ' <span class="badge prov">Dados por preencher</span>' : p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span class="linha-dir"><span class="badge car-${p.estado}">${ESTADOS_CAR[p.estado]}</span><button type="button" class="btn-lixo" data-del-car="${p.id}" title="Eliminar pedido" aria-label="Eliminar pedido de ${esc(p.cliente)}">🗑</button></span></div>
-    ${p.comercial ? `<div class="sub"><span class="tag-com">💼 ${esc(p.comercial)}</span></div>` : ""}
-    ${p.contacto || p.telefone ? `<div class="sub">${esc([p.contacto, p.telefone].filter(Boolean).join(" · "))}</div>` : ""}
-    <div class="carac">${it.slice(0, 8).map((i) => `<span>${esc(i.referencia)}</span>`).join("")}${it.length > 8 ? `<span>+${it.length - 8}</span>` : ""}</div>
-    <div class="amo-info"><span>📅 ${criado}</span><span>${it.length} referência${it.length === 1 ? "" : "s"}</span><span>${totalCartazes(p)} cartaz${totalCartazes(p) === 1 ? "" : "es"}</span>${p.email_enviado_em ? `<span class="env-ok">✉ enviado ${new Date(p.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : ""}</div>
-  </div>`;
+  const it = [...(p.cartazes_itens || [])].sort(porRef), n = totalCartazes(p);
+  return `<div class="lin lin-car est-${p.estado}" data-car="${p.id}">
+    <span class="c-cli"><b>${p.cliente === SEM_NOME ? "📇 " : ""}${esc(p.cliente)}</b>${p.cliente === SEM_NOME ? ' <span class="badge prov">Dados por preencher</span>' : p.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span>
+    <span data-l="💼">${esc(p.comercial || "—")}</span><span><span class="situ car-${p.estado}">${esc(ESTADOS_CAR[p.estado] || p.estado)}</span></span>
+    <span data-l="Data">${new Date(p.criado_em).toLocaleDateString("pt-PT")}</span>
+    <span data-l="Refs." title="${esc(it.map((i) => i.referencia).join(", "))}">${esc(it.slice(0, 4).map((i) => i.referencia).join(", "))}${it.length > 4 ? " +" + (it.length - 4) : ""}</span>
+    <span data-l="Cartazes">${n}</span><span>${p.email_enviado_em ? `<span class="env-ok">✉ ${new Date(p.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : "—"}</span>
+    <span><button type="button" class="btn-lixo" data-del-car="${p.id}" title="Eliminar pedido" aria-label="Eliminar pedido de ${esc(p.cliente)}">🗑</button></span></div>`;
 }
 $("#pesqCar").addEventListener("input", desenharCartazes);
 $("#filtroCar").addEventListener("change", desenharCartazes);
@@ -1694,9 +1667,9 @@ $("#ficheiroRestaurar").addEventListener("change", async (ev) => {
            o comercial ajusta o preço final com o botão de deslocação (nunca abaixo do mínimo).
    Fase 3: aprovação dos dois, seleção do que enviar, PDF e email.
    ==================================================================== */
-const TIPOS_COR = [["branco", "Branco"], ["meio_branco", "1/2 Branco"], ["claras", "Cores Claras"], ["escuras", "Cores Escuras"], ["branco_optico", "Branco Óptico"]];
+const TIPOS_COR = [["meio_branco", "1/2 Branco"], ["branco_optico", "Branco Óptico"], ["claras", "Cores Claras"], ["medias", "Cores Médias"], ["escuras", "Cores Escuras"]];
 const FIXAS = TIPOS_COR.map((t) => t[0]);
-const NOME_TIPO = Object.fromEntries(TIPOS_COR);
+const NOME_TIPO = { ...Object.fromEntries(TIPOS_COR), branco: "Branco" }; // "Branco" só existe em orçamentos antigos
 const ESTADOS_ORC = { rascunho: "Rascunho", submetido: "Em preços / aprovação", aprovado: "Aprovado", enviado: "Enviado" };
 const ORC_SELECT = "*, orcamentos_artigos(*, orcamentos_cores(*))";
 const ORC_COPIAS_KEY = "malhas_orc_copias_v1";
@@ -1715,16 +1688,17 @@ const r2 = (v) => Math.round(Number(v) * 100) / 100;
 const eurTxt = (v, un) => (v === null || v === undefined ? "—" : Number(v).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/" + (un || "m"));
 const porPos = (a, b) => (a.posicao || 0) - (b.posicao || 0) || String(a.criado_em || "").localeCompare(String(b.criado_em || ""));
 const numOrc = (o) => `ORC-${new Date(o.criado_em || Date.now()).getFullYear()}/${o.seq ? String(o.seq).padStart(3, "0") : "novo"}`;
-const nomeCor = (c) => (c.tipo === "especifica" ? "Cor específica" + (c.cor_nome ? ": " + c.cor_nome : "") : NOME_TIPO[c.tipo] || c.tipo)
+const nomeCor = (c) => (c.tipo === "especifica" ? "Cor especial" + (c.cor_nome ? ": " + c.cor_nome : "") : NOME_TIPO[c.tipo] || c.tipo)
   + (c.estampado ? " · Estampado" + (c.estampado_ref ? " " + c.estampado_ref : "") : "");
-const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", preco_min: null, preco_max: null, preco_final: null, incluir: false });
+const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", acab_interno: "", obs_interna: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
 let orcSnap = ""; // o que, se mudar, anula as aprovações (não inclui a seleção do que se envia nem as obs. internas)
 const snapOrc = (e) => JSON.stringify([e.cliente_id, e.cliente, e.contacto, e.telefone, e.email, e.morada, e.comercial_id, e.info_cliente,
   e.artigos.map((a) => [a.referencia, a.descricao, a.tipo_malha, a.composicao, a.gramagem, a.largura_cm, a.acabamento, a.obs, a.preco_unidade,
-    a.cores.map((c) => [c.tipo, c.cor_nome, !!c.estampado, c.estampado ? c.estampado_ref : "", c.estampado ? c.estampado_link : "", c.preco_min, c.preco_max, c.preco_final])])].map(function f(v) { return Array.isArray(v) ? v.map(f) : String(v ?? ""); }));
-const aprovadoOrc = (o) => !!(o.aprov_comercial_em && o.aprov_orcamentista_em);
+    a.cores.map((c) => [c.tipo, c.cor_nome, !!c.estampado, c.estampado ? c.estampado_ref : "", c.estampado ? c.estampado_link : "", c.preco_min, c.preco_max, c.preco_final, c.gerencia_aprovado_em])])].map(function f(v) { return Array.isArray(v) ? v.map(f) : String(v ?? ""); }));
+const aprovadoOrc = (o) => !!o.aprov_comercial_em && incluidasOrc(o).length > 0;
 const linhasOrc = (o) => o.artigos.flatMap((a, i) => a.cores.map((c, j) => ({ a, c, i, j })));
-const incluidasOrc = (o) => linhasOrc(o).filter(({ c }) => c.incluir && c.preco_final !== null && c.preco_final !== undefined);
+const regC = (c) => !!c.gerencia_aprovado_em; // linha registada pela gerência
+const incluidasOrc = (o) => linhasOrc(o).filter(({ c }) => c.incluir && c.preco_final !== null && c.preco_final !== undefined && regC(c));
 
 function normOrc(o) { // aninhado do Supabase -> {…, artigos:[{…, cores:[…]}]}
   const artigos = (o.orcamentos_artigos || []).slice().sort(porPos).map((a) => {
@@ -1745,18 +1719,16 @@ async function carregarOrcamentos() {
 }
 
 /* ---------- lista ---------- */
+const CAB_ORC = `<div class="lin-cab lin-orc"><span>N.º</span><span>Cliente</span><span>Comercial</span><span>Estado</span><span>Artigos / cores</span><span>Data</span><span>Email</span><span></span></div>`;
 function cartaoOrc(o) {
-  const L = linhasOrc(o), defin = L.filter(({ c }) => c.preco_min !== null && c.preco_min !== undefined).length, finais = L.filter(({ c }) => c.preco_final !== null && c.preco_final !== undefined).length;
-  return `<div class="card orc est-${o.estado}" data-orc="${o.id}">
-    <div class="linha1"><span class="ref">${esc(o.cliente)}${o.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span>
-      <span class="linha-dir"><span class="badge orc-${o.estado}">${ESTADOS_ORC[o.estado]}</span><button type="button" class="btn-lixo" data-del-orc="${o.id}" title="Eliminar orçamento" aria-label="Eliminar orçamento de ${esc(o.cliente)}">🗑</button></span></div>
-    <div class="sub"><b class="orc-num">${esc(numOrc(o))}</b>${o.comercial ? ` · <span class="tag-com">💼 ${esc(o.comercial)}</span>` : ""}</div>
-    <div class="carac">${o.artigos.slice(0, 6).map((a, i) => `<span>${i + 1}. ${esc(a.referencia || a.descricao)}</span>`).join("")}${o.artigos.length > 6 ? `<span>+${o.artigos.length - 6}</span>` : ""}</div>
-    <div class="amo-info"><span>📅 ${new Date(o.criado_em).toLocaleDateString("pt-PT")}</span><span>${o.artigos.length} artigo${o.artigos.length === 1 ? "" : "s"} · ${L.length} cor${L.length === 1 ? "" : "es"}</span>
-      ${o.estado !== "rascunho" ? `<span>💶 mín./máx. ${defin}/${L.length}</span><span>preço final ${finais}/${L.length}</span>` : ""}
-      ${o.aprov_comercial_em ? '<span class="env-ok">✔ comercial</span>' : ""}${o.aprov_orcamentista_em ? '<span class="env-ok">✔ gerência</span>' : ""}
-      ${o.email_enviado_em ? `<span class="env-ok">✉ enviado ${new Date(o.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : ""}</div>
-  </div>`;
+  const L = linhasOrc(o);
+  return `<div class="lin lin-orc est-${o.estado}" data-orc="${o.id}">
+    <span class="c-num"><b class="orc-num">${esc(numOrc(o))}</b></span>
+    <span class="c-cli"><b>${esc(o.cliente)}</b>${o.cliente_id ? "" : ' <span class="badge prov">Provisório</span>'}</span><span data-l="💼">${esc(o.comercial || "—")}</span>
+    <span><span class="situ orc-${o.estado}">${esc(ESTADOS_ORC[o.estado])}</span></span>
+    <span data-l="Artigos">${o.artigos.length} / ${L.length}</span><span data-l="Data">${new Date(o.criado_em).toLocaleDateString("pt-PT")}</span>
+    <span>${o.email_enviado_em ? `<span class="env-ok">✉ ${new Date(o.email_enviado_em).toLocaleDateString("pt-PT")}</span>` : "—"}</span>
+    <span><button type="button" class="btn-lixo" data-del-orc="${o.id}" title="Eliminar orçamento" aria-label="Eliminar orçamento de ${esc(o.cliente)}">🗑</button></span></div>`;
 }
 function desenharOrcamentos() {
   { const por = orcamentos.filter((o) => o.estado !== "enviado").length; $("#nOrc").textContent = por ? `(${por})` : ""; } // só os por resolver
@@ -1768,7 +1740,7 @@ function desenharOrcamentos() {
     if (!q) return true;
     return [o.cliente, numOrc(o), o.comercial, ...o.artigos.flatMap((a) => [a.referencia, a.descricao])].some((v) => String(v || "").toLowerCase().includes(q));
   });
-  $("#listaOrc").innerHTML = lista.length ? lista.map(cartaoOrc).join("")
+  $("#listaOrc").innerHTML = lista.length ? CAB_ORC + lista.map(cartaoOrc).join("")
     : `<div class="vazio">${orcamentos.length ? "Nenhum orçamento com estes filtros." : "Ainda não há orçamentos. Toque em “+ Novo orçamento”."}</div>`;
 }
 $("#pesqOrc").addEventListener("input", desenharOrcamentos);
@@ -1795,9 +1767,9 @@ async function apagarOrc(o) {
 const artigoVazio = (am) => ({ id: uid(), amostra_id: am ? am.id : null, referencia: am ? am.referencia : "", descricao: am ? am.descricao : "",
   tipo_malha: (am && am.ligamento) || "", composicao: (am && am.composicao) || "", gramagem: am && am.gramagem !== undefined ? am.gramagem : null,
   largura_cm: am && am.largura_cm !== undefined ? am.largura_cm : null, acabamento: (am && am.acabamento) || "",
-  obs: (am && am.obs_cliente) || "", preco_unidade: (am && am.preco_unidade) || "m", cores: [] });
+  obs: (am && am.obs_cliente) || "", preco_unidade: "kg", cores: [] });
 function prepararED(o) {
-  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; }));
+  ED = JSON.parse(JSON.stringify(o)); ED.artigos.forEach((x) => { x.preco_unidade = "kg"; x.cores.forEach((c) => { c.estampado = !!c.estampado; c.estampado_ref = c.estampado_ref || ""; c.estampado_link = c.estampado_link || ""; c.acab_interno = c.acab_interno || ""; c.obs_interna = c.obs_interna || ""; }); });
   orcSnap = snapOrc(ED);
   ED.origArt = new Set(ED.artigos.map((a) => a.id));
   ED.origCor = new Set(ED.artigos.flatMap((a) => a.cores.map((c) => c.id)));
@@ -1809,7 +1781,7 @@ async function abrirOrc(o) {
     prepararED(o);
   } else {
     prepararED({ id: uid(), novo: true, cliente_id: null, provisorio: false, cliente: "", morada: "", contacto: "", telefone: "", email: "", comercial_id: null, comercial: "",
-      estado: "rascunho", obs_internas: "", info_cliente: "", artigos: [], criado_em: new Date().toISOString() });
+      estado: "rascunho", obs_internas: "", info_cliente: "Preços válidos por 3 meses", artigos: [], criado_em: new Date().toISOString() });
     ED.novo = true;
   }
   const f = $("#formOrc"); f.reset(); $("#orcErro").textContent = ""; $("#orcInfo").textContent = "";
@@ -1828,13 +1800,13 @@ async function abrirOrc(o) {
 }
 function desenharOrcTudo() {
   $("#orcTitulo").textContent = ED.novo ? "Novo orçamento" : `Orçamento ${numOrc(ED)}`;
-  desenharOrcEstado(); desenharOrcArtigos(); desenharOrcPrecos(); desenharOrcEnvio(); mostrarDestinosOrc();
+  desenharOrcEstado(); desenharOrcArtigos(); desenharOrcEnvio(); mostrarDestinosOrc();
 }
 function desenharOrcEstado() {
   const msgs = {
     rascunho: "Rascunho – o comercial preenche o pedido. Quando terminar, toque em “▶ Submeter para preços”.",
-    submetido: "Submetido – a gerência define o mínimo e o máximo (o preço final começa no máximo); o comercial ajusta se necessário. Falta a aprovação dos dois.",
-    aprovado: "Aprovado pelo comercial e pela gerência – pronto a enviar.",
+    submetido: "Submetido – a gerência define o mínimo e o máximo de cada cor e regista a linha (✔ Registar); o comercial ajusta o preço e, no fim, aprova.",
+    aprovado: "Aprovado pelo comercial, com as linhas registadas pela gerência – pronto a enviar (quadro 2).",
     enviado: "Enviado" + (ED.email_enviado_em ? " em " + new Date(ED.email_enviado_em).toLocaleString("pt-PT") : "") + ". Qualquer alteração anula as aprovações.",
   };
   const e = $("#orcEstadoBox"); e.className = "orc-estado est-" + ED.estado; e.innerHTML = `<span class="badge orc-${ED.estado}">${ESTADOS_ORC[ED.estado]}</span> ${esc(msgs[ED.estado])}`;
@@ -1899,13 +1871,57 @@ $("#btnOrcConfirmaCli").onclick = async () => { // o cliente novo só entra na l
 /* ---------- fase 1: artigos e cores pedidas ---------- */
 const ordenarCores = (a) => { a.cores.sort((x, y) => (x.tipo === "especifica" ? 99 : FIXAS.indexOf(x.tipo)) - (y.tipo === "especifica" ? 99 : FIXAS.indexOf(y.tipo))); };
 const temPrecos = (c) => c.preco_min !== null && c.preco_min !== undefined || c.preco_max !== null && c.preco_max !== undefined || c.preco_final !== null && c.preco_final !== undefined;
-const linhaCorHtml = (c) => `<div class="orc-cor-l" data-c="${c.id}">
-  <div class="orc-cor-t">${c.tipo === "especifica" ? `<input data-esp="${c.id}" value="${esc(c.cor_nome || "")}" placeholder="Indique a cor (ex.: Azul Marinho 19-4024)" aria-label="Cor específica">` : `<b class="orc-cor-n">${esc(NOME_TIPO[c.tipo])}</b>`}
+const kgParaM = (a, kg) => { // €/kg → €/m: preço/kg × (gramagem g/m² × largura m ÷ 1000)
+  const g = nz(a.gramagem), l = nz(a.largura_cm);
+  return kg === null || kg === undefined || !g || !l ? null : kg * g * (l / 100) / 1000;
+};
+const mTxt = (a, kg) => { const m = kgParaM(a, kg); return m === null ? "—" : m.toLocaleString("pt-PT", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " €/m"; };
+const topoSlider = (c) => Math.max(Math.ceil((c.preco_max ?? c.preco_min ?? 0) * 1.2 * 20) / 20, c.preco_final ?? 0, r2((c.preco_min ?? 0) + 0.5)); // limite da barra: máx.+20 % (o campo ao lado permite ir além)
+function ajusteHtml(a, c) {
+  if (!regC(c)) return `<div class="orc-ajuste off"><span class="muted">O comercial define o preço depois de a gerência registar o mínimo e o máximo.</span></div>`;
+  const min = c.preco_min, topo = topoSlider(c), v = c.preco_final ?? c.preco_max ?? min;
+  const acima = c.preco_max !== null && c.preco_max !== undefined && v > c.preco_max + 1e-9;
+  return `<div class="orc-ajuste ${acima ? "acima" : "ok"}">
+    <span class="orc-rot">Comercial</span>
+    <button type="button" class="btn small" data-passo="-1" aria-label="Diminuir preço">−</button>
+    <input type="range" min="${min}" max="${topo}" step="${PASSO_PRECO}" value="${v}" data-slider aria-label="Preço do comercial (barra)">
+    <button type="button" class="btn small" data-passo="1" aria-label="Aumentar preço">+</button>
+    <label class="orc-num">Preço (€/kg) <input type="number" step="0.01" min="${min}" value="${v}" data-pf inputmode="decimal" aria-label="Preço do comercial (€/kg)"></label>
+    <label class="orc-num ro">≈ €/m <input readonly tabindex="-1" data-m="preco_final" value="${esc(mTxt(a, v))}"></label>
+    <b class="orc-val">${eurTxt(v, "kg")}</b><small class="orc-aviso">${acima ? "acima do máximo" : "dentro do intervalo"}</small></div>`;
+}
+function atualizarM(row, a, c) { row.querySelectorAll("[data-m]").forEach((i) => { i.value = mTxt(a, c[i.dataset.m]); }); }
+function atualizarAjuste(row, a, c, origem) { // atualiza no local (sem recriar o slider durante o arrasto/escrita)
+  const aj = row.querySelector(".orc-ajuste"); if (!aj || aj.classList.contains("off")) { atualizarM(row, a, c); return; }
+  const v = c.preco_final, acima = c.preco_max !== null && c.preco_max !== undefined && v > c.preco_max + 1e-9;
+  aj.classList.remove("ok", "acima"); aj.classList.add(acima ? "acima" : "ok");
+  const sl = aj.querySelector("[data-slider]"), nf = aj.querySelector("[data-pf]");
+  sl.min = c.preco_min; sl.max = topoSlider(c); if (origem !== "slider") sl.value = v; if (origem !== "campo") nf.value = v;
+  aj.querySelector(".orc-val").textContent = eurTxt(v, "kg"); aj.querySelector(".orc-aviso").textContent = acima ? "acima do máximo" : "dentro do intervalo";
+  atualizarM(row, a, c);
+}
+const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="orc-cor-l ${reg ? "reg" : ""}" data-c="${c.id}">
+  <div class="orc-cor-t"><b class="orc-cor-num">${num}</b> ${c.tipo === "especifica" ? `<input data-esp="${c.id}" value="${esc(c.cor_nome || "")}" placeholder="Nome da cor especial (ex.: Azul Marinho 19-4024)" aria-label="Nome da cor especial">` : `<b class="orc-cor-n">${esc(NOME_TIPO[c.tipo])}</b>`}
     <label class="chk"><input type="checkbox" data-ce="estampado" ${c.estampado ? "checked" : ""}> Estampado</label>
     <button type="button" class="btn small" data-dup-cor="${c.id}" title="Acrescentar outra linha desta cor (ex.: com ou sem estampado)">⧉ + mesma cor</button>
     <button type="button" class="btn-lixo" data-rm-cor="${c.id}" title="Remover esta linha" aria-label="Remover linha">🗑</button></div>
   ${c.estampado ? `<div class="orc-est"><label class="orc-ref">Referência do estampado <input data-ce="estampado_ref" value="${esc(c.estampado_ref)}" placeholder="ex.: EST-123"></label>
-    <label class="orc-link">Link da imagem ou foto (OneDrive) <input data-ce="estampado_link" type="url" value="${esc(c.estampado_link)}" placeholder="https://…"></label></div>` : ""}</div>`;
+    <label class="orc-link">Link da imagem ou foto (OneDrive) <input data-ce="estampado_link" type="url" value="${esc(c.estampado_link)}" placeholder="https://…"></label></div>` : ""}
+  <div class="orc-pb">
+    <div class="orc-pb-g">
+      <span class="orc-rot">Gerência (€/kg)</span>
+      <label class="orc-num">Mínimo <input type="number" step="0.01" min="0" data-p="preco_min" value="${c.preco_min ?? ""}" inputmode="decimal" ${reg ? "disabled" : ""}></label>
+      <label class="orc-num ro">≈ €/m <input readonly tabindex="-1" data-m="preco_min" value="${esc(mTxt(a, c.preco_min))}"></label>
+      <label class="orc-num">Máximo <input type="number" step="0.01" min="0" data-p="preco_max" value="${c.preco_max ?? ""}" inputmode="decimal" ${reg ? "disabled" : ""}></label>
+      <label class="orc-num ro">≈ €/m <input readonly tabindex="-1" data-m="preco_max" value="${esc(mTxt(a, c.preco_max))}"></label>
+      ${reg ? `<button type="button" class="btn small" data-edit-reg="${c.id}">✎ Editar</button><small class="orc-reg-ok">✔ Registado${c.gerencia_aprovado_por ? " por " + esc(c.gerencia_aprovado_por) : ""}</small>`
+        : `<button type="button" class="btn small primary" data-reg="${c.id}">✔ Registar</button>`}
+    </div>
+    ${ajusteHtml(a, c)}
+  </div>
+  <div class="orc-int"><span class="orc-lock" title="Só aparece no orçamento interno, nunca no do cliente">🔒 Interno</span>
+    <label>Acabamento <input data-ce="acab_interno" value="${esc(c.acab_interno || "")}" placeholder="só para nós"></label>
+    <label>Observações <input data-ce="obs_interna" value="${esc(c.obs_interna || "")}" placeholder="só para nós"></label></div></div>`; };
 function desenharOrcArtigos() {
   $("#orcArtigos").innerHTML = ED.artigos.length ? ED.artigos.map((a, i) => {
     const tem = (t) => a.cores.some((c) => c.tipo === t), esp = a.cores.filter((c) => c.tipo === "especifica");
@@ -1919,20 +1935,19 @@ function desenharOrcArtigos() {
         <label>Composição <input data-k="composicao" value="${esc(a.composicao)}"></label>
         <label>Gramagem (g/m²) <input data-k="gramagem" type="number" step="any" min="0" value="${a.gramagem ?? ""}"></label>
         <label>Largura (cm) <input data-k="largura_cm" type="number" step="any" min="0" value="${a.largura_cm ?? ""}"></label>
-        <label>Preço por <select data-k="preco_unidade"><option value="m" ${a.preco_unidade === "m" ? "selected" : ""}>metro (€/m)</option><option value="kg" ${a.preco_unidade === "kg" ? "selected" : ""}>quilo (€/kg)</option></select></label>
       </div>
       <label>Acabamento <textarea data-k="acabamento" rows="2" placeholder="código e observações do acabamento">${esc(a.acabamento)}</textarea></label>
       <label>Observações <small class="muted">(aparecem no orçamento)</small> <textarea data-k="obs" rows="2">${esc(a.obs)}</textarea></label>
-      <div class="orc-cores"><b>Cores pedidas</b>
+      <div class="orc-cores"><b>Cores pedidas e preços</b>
         <div class="orc-chks">${TIPOS_COR.map(([t, n]) => `<label class="chk orc-chk ${tem(t) ? "on" : ""}"><input type="checkbox" data-cor="${t}" ${tem(t) ? "checked" : ""}> ${esc(n)}</label>`).join("")}
-          <label class="chk orc-chk ${esp.length ? "on" : ""}"><input type="checkbox" data-cor="especifica" ${esp.length ? "checked" : ""}> Cores específicas</label></div>
-        ${a.cores.length ? `<div class="orc-cor-ls">${a.cores.map((c) => linhaCorHtml(c)).join("")}</div>` : ""}
-        ${esp.length ? `<button type="button" class="btn small" data-add-esp="${i}">+ outra cor específica</button>` : ""}
+          <label class="chk orc-chk ${esp.length ? "on" : ""}"><input type="checkbox" data-cor="especifica" ${esp.length ? "checked" : ""}> Cores Especiais</label></div>
+        ${a.cores.length ? `<div class="orc-cor-ls">${a.cores.map((c, j) => linhaCorHtml(a, c, `${i + 1}.${j + 1}`)).join("")}</div>` : ""}
+        ${esp.length ? `<button type="button" class="btn small" data-add-esp="${i}">+ outra cor especial</button>` : ""}
       </div>
     </div>`;
   }).join("") : `<div class="vazio">Ainda não há artigos. Adicione a partir de uma amostra ou crie um novo.</div>`;
 }
-function refrescarOrc23() { desenharOrcPrecos(); desenharOrcEnvio(); }
+function refrescarOrc23() { desenharOrcEnvio(); }
 $("#orcArtigos").addEventListener("input", (ev) => {
   const el = ev.target, card = el.closest(".orc-art"); if (!card) return;
   const a = ED.artigos[+card.dataset.i];
@@ -1940,13 +1955,25 @@ $("#orcArtigos").addEventListener("input", (ev) => {
     const k = el.dataset.k;
     a[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? nz(el.value) : el.value;
     if (k === "descricao") card.querySelector(".orc-art-t").textContent = el.value || "Novo artigo";
+    if (k === "gramagem" || k === "largura_cm") card.querySelectorAll(".orc-cor-l").forEach((row) => { const c = a.cores.find((x) => x.id === row.dataset.c); if (c) atualizarM(row, a, c); });
+  } else if (el.dataset.p || el.matches("[data-slider], [data-pf]")) {
+    const row = el.closest(".orc-cor-l"), c = a.cores.find((x) => x.id === row.dataset.c); if (!c) return;
+    if (el.dataset.p) { c[el.dataset.p] = nz(el.value); atualizarM(row, a, c); }
+    else if (el.matches("[data-slider]")) { c.preco_final = r2(Math.max(parseFloat(el.value), c.preco_min)); atualizarAjuste(row, a, c, "slider"); setTimeout(desenharOrcEnvio, 0); }
+    else { const v = nz(el.value); if (v !== null && v >= c.preco_min) { c.preco_final = r2(v); atualizarAjuste(row, a, c, "campo"); setTimeout(desenharOrcEnvio, 0); } } // acima da barra: a barra acompanha o valor
   } else if (el.dataset.ce) { const c = a.cores.find((x) => x.id === el.closest(".orc-cor-l").dataset.c); if (c) c[el.dataset.ce] = el.type === "checkbox" ? el.checked : el.value;
   } else if (el.dataset.esp) { const c = a.cores.find((x) => x.id === el.dataset.esp); if (c) c.cor_nome = el.value; }
 });
 $("#orcArtigos").addEventListener("change", (ev) => {
   const el = ev.target, card = el.closest(".orc-art"); if (!card) return;
   const a = ED.artigos[+card.dataset.i];
-  if (el.dataset.k === "preco_unidade" || el.dataset.k === "descricao" || el.dataset.k === "referencia"
+  if (el.matches("[data-pf]")) { // sair do campo: nunca abaixo do mínimo; vazio volta ao valor anterior
+    const row = el.closest(".orc-cor-l"), c = a.cores.find((x) => x.id === row.dataset.c); if (!c) return;
+    const v = nz(el.value); c.preco_final = r2(Math.max(v === null ? (c.preco_final ?? c.preco_max ?? c.preco_min) : v, c.preco_min));
+    atualizarAjuste(row, a, c, ""); desenharOrcEnvio(); return;
+  }
+  if (el.dataset.p) return;
+  if (el.dataset.k === "descricao" || el.dataset.k === "referencia"
       || el.dataset.k === "composicao" || el.dataset.k === "gramagem" || el.dataset.k === "largura_cm") refrescarOrc23();
   if (el.dataset.esp) refrescarOrc23();
   if (el.dataset.ce === "estampado") { desenharOrcArtigos(); refrescarOrc23(); return; }
@@ -1982,6 +2009,16 @@ $("#orcArtigos").addEventListener("click", (ev) => {
     if (c && temPrecos(c) && !confirm("Esta linha já tem preços. Remover mesmo?")) return;
     a.cores = a.cores.filter((x) => x.id !== rs.dataset.rmCor); desenharOrcArtigos(); refrescarOrc23(); orcSujo = true; return;
   }
+  const ps = ev.target.closest("[data-passo]");
+  if (ps) {
+    const row = ps.closest(".orc-cor-l"), a = ED.artigos[+ps.closest(".orc-art").dataset.i], c = a.cores.find((x) => x.id === row.dataset.c); if (!c || !regC(c)) return;
+    c.preco_final = r2(Math.max((c.preco_final ?? c.preco_max ?? c.preco_min) + (+ps.dataset.passo) * PASSO_PRECO, c.preco_min)); orcSujo = true;
+    atualizarAjuste(row, a, c, ""); desenharOrcEnvio(); return;
+  }
+  const rg = ev.target.closest("[data-reg]");
+  if (rg) { registarCor(rg.dataset.reg, true); return; }
+  const ed = ev.target.closest("[data-edit-reg]");
+  if (ed) { registarCor(ed.dataset.editReg, false); return; }
   const dp = ev.target.closest("[data-dup-cor]");
   if (dp) { // outra linha da mesma cor (ex.: uma com estampado e outra sem), logo a seguir à original
     const card = dp.closest(".orc-art"), a = ED.artigos[+card.dataset.i], k = a.cores.findIndex((x) => x.id === dp.dataset.dupCor); if (k < 0) return;
@@ -2010,103 +2047,39 @@ $("#btnOrcAmoOk").onclick = () => {
   $("#modalOrcAmo").close(); orcSujo = true; desenharOrcArtigos(); refrescarOrc23();
 };
 
-/* ---------- fase 2: preços (gerência) e ajuste do preço final (comercial) ---------- */
-function ajusteHtml(a, c) {
-  const un = a.preco_unidade, min = c.preco_min;
-  if (min === null || min === undefined) return `<div class="orc-ajuste off"><span class="muted">A gerência define primeiro o preço mínimo.</span></div>`;
-  const base = c.preco_max ?? min, topo = Math.max(Math.ceil(base * 1.5 * 20) / 20, c.preco_final ?? 0, r2(min + 0.5));
-  const v = c.preco_final ?? base, vazio = c.preco_final === null || c.preco_final === undefined;
-  const acima = !vazio && c.preco_max !== null && c.preco_max !== undefined && c.preco_final > c.preco_max + 1e-9;
-  return `<div class="orc-ajuste ${vazio ? "vazio" : acima ? "acima" : "ok"}">
-    <span class="orc-rot">Preço final</span>
-    <button type="button" class="btn small" data-passo="-1" aria-label="Diminuir preço">−</button>
-    <input type="range" min="${min}" max="${topo}" step="${PASSO_PRECO}" value="${v}" data-slider aria-label="Preço final">
-    <button type="button" class="btn small" data-passo="1" aria-label="Aumentar preço">+</button>
-    <b class="orc-val">${vazio ? "— mexa para definir" : eurTxt(c.preco_final, un)}</b>
-    <small class="orc-aviso">${acima ? "acima do máximo" : ""}</small></div>`;
-}
-function desenharOrcPrecos() {
-  const com = ED.artigos.filter((a) => a.cores.length);
-  $("#orcPrecos").innerHTML = com.length ? ED.artigos.map((a, i) => {
-    if (!a.cores.length) return "";
-    const am = a.amostra_id ? amostras.find((x) => x.id === a.amostra_id) : null;
-    const carac = [a.tipo_malha, a.composicao, a.gramagem !== null && a.gramagem !== undefined ? numPT(a.gramagem) + " g/m²" : "", a.largura_cm !== null && a.largura_cm !== undefined ? numPT(a.largura_cm) + " cm" : ""].filter(Boolean).join(" · ");
-    return `<div class="orc-p-art" data-i="${i}">
-      <div class="orc-p-h"><b>${i + 1}. ${esc(a.descricao || "Artigo")}</b>${a.referencia ? ` <span class="muted">(${esc(a.referencia)})</span>` : ""}
-        ${am && am.preco !== null && am.preco !== undefined ? `<span class="orc-tab">Tabela da amostra: ${eurTxt(am.preco, am.preco_unidade)}</span>` : ""}</div>
-      ${carac ? `<div class="orc-p-info">${esc(carac)}</div>` : ""}
-      ${a.acabamento ? `<div class="orc-p-info"><b>Acabamento:</b> ${esc(a.acabamento).replace(/\n/g, "<br>")}</div>` : ""}
-      ${a.obs ? `<div class="orc-p-info"><b>Obs.:</b> ${esc(a.obs).replace(/\n/g, "<br>")}</div>` : ""}
-      ${a.cores.map((c, j) => `<div class="orc-p-cor" data-c="${c.id}">
-        <div class="orc-p-nome"><b>${i + 1}.${j + 1}</b> ${esc(nomeCor(c))}${c.estampado_link ? ` · <a href="${esc(c.estampado_link)}" target="_blank" rel="noopener noreferrer">ver imagem (OneDrive)</a>` : ""}</div>
-        <label>Mínimo (€/${a.preco_unidade}) <input type="number" step="0.01" min="0" data-p="preco_min" value="${c.preco_min ?? ""}" inputmode="decimal"></label>
-        <label>Máximo (€/${a.preco_unidade}) <input type="number" step="0.01" min="0" data-p="preco_max" value="${c.preco_max ?? ""}" inputmode="decimal"></label>
-        ${ajusteHtml(a, c)}</div>`).join("")}
-    </div>`;
-  }).join("") : `<div class="vazio">Sem cores pedidas. Escolha as cores no passo 1.</div>`;
-}
+/* ---------- preços por linha de cor: gerência regista (mín./máx. em €/kg), comercial ajusta ---------- */
 function achaCor(id) { for (const a of ED.artigos) { const c = a.cores.find((x) => x.id === id); if (c) return { a, c }; } return null; }
-function atualizarAjusteVal(row, a, c) { // atualiza só o texto e as cores (não recria o slider durante o arrasto)
-  const aj = row.querySelector(".orc-ajuste"), vazio = c.preco_final === null || c.preco_final === undefined;
-  const acima = !vazio && c.preco_max !== null && c.preco_max !== undefined && c.preco_final > c.preco_max + 1e-9;
-  aj.classList.remove("vazio", "ok", "acima"); aj.classList.add(vazio ? "vazio" : acima ? "acima" : "ok");
-  row.querySelector(".orc-val").textContent = vazio ? "— mexa para definir" : eurTxt(c.preco_final, a.preco_unidade);
-  row.querySelector(".orc-aviso").textContent = acima ? "acima do máximo" : "";
+async function registarCor(id, registar) {
+  const x = achaCor(id); if (!x) return; const c = x.c, erro = (m) => { $("#orcErro").textContent = m; };
+  if (registar) {
+    if (c.preco_min === null || c.preco_min === undefined || c.preco_max === null || c.preco_max === undefined) return erro("Indique o mínimo e o máximo (€/kg) antes de registar.");
+    if (c.preco_max < c.preco_min) return erro("O máximo não pode ser inferior ao mínimo.");
+    c.gerencia_aprovado_por = userEmail || null; c.gerencia_aprovado_em = new Date().toISOString();
+    if (c.preco_final === null || c.preco_final === undefined || c.preco_final < c.preco_min) c.preco_final = c.preco_max; // por defeito, o máximo
+    c.incluir = true;
+  } else { c.gerencia_aprovado_por = null; c.gerencia_aprovado_em = null; c.incluir = false; }
+  orcSujo = true; $("#orcErro").textContent = "";
+  if (!(await guardarOrc({ silencioso: true }))) return;
+  toast(registar ? "Linha registada pela gerência" : "Linha desbloqueada: edite os valores e volte a registar");
 }
-function definirFinal(row, a, c, v, desenharSlider) {
-  c.preco_final = r2(Math.max(v, c.preco_min)); orcSujo = true;
-  if (desenharSlider) row.querySelector(".orc-ajuste").outerHTML = ajusteHtml(a, c); else atualizarAjusteVal(row, a, c);
-  desenharOrcEnvio();
-}
-$("#orcPrecos").addEventListener("input", (ev) => {
-  const el = ev.target, row = el.closest(".orc-p-cor"); if (!row) return;
-  const x = achaCor(row.dataset.c); if (!x) return;
-  if (el.dataset.p) {
-    const antigoMax = x.c.preco_max; x.c[el.dataset.p] = nz(el.value); orcSujo = true; setTimeout(desenharOrcEnvio, 0);
-    const sf = x.c.preco_final === null || x.c.preco_final === undefined;
-    // por defeito o preço final é o máximo definido (acompanha o máximo enquanto o comercial não o ajustar)
-    if (x.c.preco_max !== null && x.c.preco_max !== undefined && x.c.preco_min !== null && x.c.preco_min !== undefined && x.c.preco_max >= x.c.preco_min && (sf || (el.dataset.p === "preco_max" && x.c.preco_final === antigoMax))) x.c.preco_final = x.c.preco_max;
-    if (x.c.preco_min !== null && x.c.preco_final !== null && x.c.preco_final !== undefined && x.c.preco_final < x.c.preco_min) x.c.preco_final = x.c.preco_min; // nunca abaixo do mínimo
-  } else if (el.matches("[data-slider]")) definirFinal(row, x.a, x.c, parseFloat(el.value), false);
-});
-$("#orcPrecos").addEventListener("change", (ev) => {
-  const el = ev.target, row = el.closest(".orc-p-cor"); if (!row || !el.dataset.p) return;
-  const x = achaCor(row.dataset.c); if (!x) return;
-  const aj = row.querySelector(".orc-ajuste"), sl = aj.querySelector("[data-slider]"), min = x.c.preco_min;
-  if (sl && min !== null && min !== undefined) { // atualiza no local: substituir o botão sob o dedo faria perder o primeiro toque em +/−
-    const novo = document.createElement("div"); novo.innerHTML = ajusteHtml(x.a, x.c);
-    const n = novo.firstElementChild.querySelector("[data-slider]"); sl.min = n.min; sl.max = n.max; sl.value = n.value;
-    atualizarAjusteVal(row, x.a, x.c);
-  } else aj.outerHTML = ajusteHtml(x.a, x.c);
-  desenharOrcEnvio();
-});
-$("#orcPrecos").addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-passo]"); if (!b) return;
-  const row = b.closest(".orc-p-cor"), x = achaCor(row.dataset.c); if (!x || x.c.preco_min === null || x.c.preco_min === undefined) return;
-  const base = x.c.preco_max ?? x.c.preco_min;
-  const novo = x.c.preco_final === null || x.c.preco_final === undefined ? base : x.c.preco_final + (+b.dataset.passo) * PASSO_PRECO;
-  definirFinal(row, x.a, x.c, novo, true);
-});
 
 /* ---------- fase 3: seleção do que enviar, aprovações ---------- */
 // só reescreve o HTML se mudou: substituir um botão no momento do toque (ex.: o "change" de um campo ao sair dele) faria perder o toque
 const setHtmlSe = (el, h) => { if (el._h === h) return; el._h = h; el.innerHTML = h; };
 function desenharOrcEnvio() {
-  const L = linhasOrc(ED), submetido = ED.estado !== "rascunho";
+  const L = linhasOrc(ED), submetido = ED.estado !== "rascunho", pronta = (c) => regC(c) && c.preco_final !== null && c.preco_final !== undefined;
   const lista = ED.artigos.map((a, i) => a.cores.length ? `<div class="orc-e-art"><b>${i + 1}. ${esc(a.descricao || "Artigo")}</b>
-      <button type="button" class="btn ghost small" data-sel-art="${i}">selecionar todas as cores com preço</button>
-      ${a.cores.map((c, j) => `<label class="chk orc-e-lin ${c.preco_final === null || c.preco_final === undefined ? "sem" : ""}"><input type="checkbox" data-inc="${c.id}" ${c.incluir ? "checked" : ""} ${c.preco_final === null || c.preco_final === undefined ? "disabled" : ""}>
-        <span><b>${i + 1}.${j + 1}</b> ${esc(nomeCor(c))} — ${c.preco_final === null || c.preco_final === undefined ? "<i>sem preço final</i>" : `<b>${eurTxt(c.preco_final, a.preco_unidade)}</b>`}</span></label>`).join("")}</div>` : "").join("");
-  const n = incluidasOrc(ED).length;
-  const ap = (papel, nome) => {
-    const em = ED["aprov_" + papel + "_em"], por = ED["aprov_" + papel + "_por"];
-    return `<div class="orc-ap ${em ? "ok" : ""}"><span>${em ? `✔ <b>${nome}</b>: ${esc(por || "")} · ${new Date(em).toLocaleString("pt-PT")}` : `<b>${nome}</b>: por aprovar`}</span>
-      <button type="button" class="btn small ${em ? "" : "primary"}" data-aprovar="${papel}" ${submetido ? "" : "disabled"}>${em ? "Retirar aprovação" : "✔ Aprovar como " + nome.toLowerCase()}</button></div>`;
-  };
-  setHtmlSe($("#orcEnvio"), (L.length ? `<p class="muted">Selecione o que vai no orçamento (só linhas com preço final). Pode enviar sem ter os preços de todos os artigos.</p>${lista}
+      <button type="button" class="btn ghost small" data-sel-art="${i}">selecionar todas as linhas registadas</button>
+      ${a.cores.map((c, j) => `<label class="chk orc-e-lin ${pronta(c) ? "" : "sem"}"><input type="checkbox" data-inc="${c.id}" ${c.incluir && pronta(c) ? "checked" : ""} ${pronta(c) ? "" : "disabled"}>
+        <span><b>${i + 1}.${j + 1}</b> ${esc(nomeCor(c))} — ${pronta(c) ? `<b>${eurTxt(c.preco_final, "kg")}</b>` : "<i>por registar pela gerência</i>"}</span></label>`).join("")}</div>` : "").join("");
+  const n = incluidasOrc(ED).length, nReg = L.filter(({ c }) => regC(c)).length;
+  const em = ED.aprov_comercial_em, por = ED.aprov_comercial_por, podeAprovar = submetido && (em || n > 0);
+  setHtmlSe($("#orcEnvio"), (L.length ? `<p class="muted">Selecione o que vai no orçamento (só linhas registadas pela gerência). Pode enviar sem ter os preços de todos os artigos.</p>${lista}
       <p class="orc-sel-n"><b>${n}</b> de ${L.length} linha${L.length === 1 ? "" : "s"} selecionada${n === 1 ? "" : "s"} para enviar.</p>` : `<div class="vazio">Sem linhas.</div>`));
-  setHtmlSe($("#orcAprov"), `<h3 class="orc-sub">Aprovação dos preços</h3><div class="orc-aprov">${ap("comercial", "Comercial")}${ap("orcamentista", "Gerência")}</div>` +
-    (submetido ? "" : `<p class="muted">Submeta o pedido para preços (passo 1) para poder aprovar.</p>`));
+  setHtmlSe($("#orcAprov"), `<h3 class="orc-sub">Aprovação do comercial</h3><p class="muted">${nReg} de ${L.length} linha${L.length === 1 ? "" : "s"} registada${nReg === 1 ? "" : "s"} pela gerência.</p>
+    <div class="orc-aprov"><div class="orc-ap ${em ? "ok" : ""}"><span>${em ? `✔ <b>Comercial</b>: ${esc(por || "")} · ${new Date(em).toLocaleString("pt-PT")}` : "<b>Comercial</b>: por aprovar"}</span>
+      <button type="button" class="btn small ${em ? "" : "primary"}" data-aprovar="comercial" ${podeAprovar ? "" : "disabled"}>${em ? "Retirar aprovação" : "✔ Aprovar preços"}</button></div></div>` +
+    (!submetido ? `<p class="muted">Submeta o pedido para preços para a gerência poder registar e o comercial aprovar.</p>` : !em && !n ? `<p class="muted">Aguarda que a gerência registe pelo menos uma linha.</p>` : ""));
 }
 $("#orcEnvio").addEventListener("change", (ev) => {
   const el = ev.target; if (!el.dataset.inc) return;
@@ -2115,9 +2088,9 @@ $("#orcEnvio").addEventListener("change", (ev) => {
 });
 $("#orcEnvio").addEventListener("click", (ev) => {
   const s = ev.target.closest("[data-sel-art]");
-  if (s) { ED.artigos[+s.dataset.selArt].cores.forEach((c) => { if (c.preco_final !== null && c.preco_final !== undefined) c.incluir = true; }); orcSujo = true; desenharOrcEnvio(); return; }
+  if (s) { ED.artigos[+s.dataset.selArt].cores.forEach((c) => { if (regC(c) && c.preco_final !== null && c.preco_final !== undefined) c.incluir = true; }); orcSujo = true; desenharOrcEnvio(); return; }
 });
-$("#orcAprov").addEventListener("click", (ev) => { const ap = ev.target.closest("[data-aprovar]"); if (ap) aprovarOrc(ap.dataset.aprovar); });
+$("#orcAprov").addEventListener("click", (ev) => { const ap = ev.target.closest("[data-aprovar]"); if (ap) aprovarOrc(); });
 function destinosOrc() {
   const cliente = $("#formOrc").email.value.trim().toLowerCase();
   const lista = $("#orcCopias").value.split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -2130,7 +2103,7 @@ function mostrarDestinosOrc() {
   const d = destinosOrc(), ok = EMAIL_RE.test(d.cliente);
   $("#orcEnviarCli").disabled = !ok; if (!ok) $("#orcEnviarCli").checked = false;
   $("#orcDestinos").innerHTML = `Equipa (recebe o PDF e as observações internas): <b>${esc([d.eu, ...d.copias].filter(Boolean).join(", ") || "—")}</b>` +
-    (d.comCliente ? `<br>Cliente: <b>${esc(d.cliente)}</b>` : `<br><span class="muted">O cliente não recebe o email (marque a opção abaixo para enviar também ao cliente${ok ? "" : "; falta o email do cliente"}).</span>`);
+    (d.comCliente ? `<br>Cliente: <b>${esc(d.cliente)}</b>` : `<br><span class="muted">O cliente não recebe o email (marque a opção abaixo para preparar também o rascunho para o cliente${ok ? "" : "; falta o email do cliente"}).</span>`);
 }
 ["input", "change"].forEach((ev) => { $("#orcCopias").addEventListener(ev, mostrarDestinosOrc); $("#orcEnviarCli").addEventListener(ev, mostrarDestinosOrc); $("#formOrc").email.addEventListener(ev, mostrarDestinosOrc); });
 
@@ -2175,9 +2148,10 @@ async function guardarOrc({ submeter = false, silencioso = false } = {}) {
   if (anula) Object.assign(row, { aprov_comercial_por: null, aprov_comercial_em: null, aprov_orcamentista_por: null, aprov_orcamentista_em: null });
   const rowsA = ED.artigos.map((a, i) => ({ id: a.id, orcamento_id: ED.id, posicao: i, amostra_id: a.amostra_id || null, referencia: String(a.referencia || "").trim() || null, descricao: String(a.descricao).trim(),
     tipo_malha: String(a.tipo_malha || "").trim() || null, composicao: String(a.composicao || "").trim() || null, gramagem: nz(a.gramagem), largura_cm: nz(a.largura_cm),
-    acabamento: String(a.acabamento || "").trim() || null,     obs: String(a.obs || "").trim() || null, preco_unidade: a.preco_unidade || "m" }));
+    acabamento: String(a.acabamento || "").trim() || null,     obs: String(a.obs || "").trim() || null, preco_unidade: "kg" }));
   const rowsC = ED.artigos.flatMap((a) => a.cores.map((c, j) => ({ id: c.id, artigo_id: a.id, posicao: j, tipo: c.tipo, cor_nome: c.tipo === "especifica" ? (String(c.cor_nome || "").trim() || null) : null,
-    preco_min: nz(c.preco_min), preco_max: nz(c.preco_max), preco_final: nz(c.preco_final), incluir: !!c.incluir,
+    preco_min: nz(c.preco_min), preco_max: nz(c.preco_max), preco_final: nz(c.preco_final), incluir: !!c.incluir && regC(c),
+    acab_interno: String(c.acab_interno || "").trim() || null, obs_interna: String(c.obs_interna || "").trim() || null, gerencia_aprovado_por: c.gerencia_aprovado_por || null, gerencia_aprovado_em: c.gerencia_aprovado_em || null,
     estampado: !!c.estampado, estampado_ref: c.estampado ? (String(c.estampado_ref || "").trim() || null) : null, estampado_link: c.estampado ? (String(c.estampado_link || "").trim() || null) : null })));
   const atualIdsA = new Set(rowsA.map((r) => r.id)), atualIdsC = new Set(rowsC.map((r) => r.id));
   const remA = [...ED.origArt].filter((id) => !atualIdsA.has(id)), remC = [...ED.origCor].filter((id) => !atualIdsC.has(id));
@@ -2219,24 +2193,21 @@ $("#btnOrcSubmeter").onclick = async () => {
     toast(aviso ? "Submetido, mas o email não foi enviado: " + aviso : "Submetido: email enviado à equipa; a gerência pode definir os preços"); $("#modalOrc").close();
   } finally { btn.disabled = false; btn.textContent = txt; }
 };
-async function aprovarOrc(papel) {
+async function aprovarOrc() { // aprovação do comercial (a da gerência é feita linha a linha, em "Registar")
   const erro = (m) => { $("#orcErro").textContent = m; };
-  const ja = !!ED["aprov_" + papel + "_em"];
+  const ja = !!ED.aprov_comercial_em;
   if (!ja) {
     lerFormOrc(); const m = validarOrc(true); if (m) return erro(m);
-    if (!linhasOrc(ED).some(({ c }) => c.preco_final !== null && c.preco_final !== undefined)) return erro("Defina o preço final de pelo menos uma linha antes de aprovar.");
+    if (!incluidasOrc(ED).length) return erro("É preciso pelo menos uma linha registada pela gerência e selecionada (quadro 2) antes de aprovar.");
   }
   if (!(await guardarOrc({ silencioso: true }))) return;
-  const campos = ja ? { ["aprov_" + papel + "_por"]: null, ["aprov_" + papel + "_em"]: null }
-    : { ["aprov_" + papel + "_por"]: userEmail, ["aprov_" + papel + "_em"]: new Date().toISOString() };
-  const outro = papel === "comercial" ? "orcamentista" : "comercial"; // (a coluna da BD mantém o nome "orcamentista"; na app é a gerência)
-  const ambos = !ja && !!ED["aprov_" + outro + "_em"];
-  const estado = ambos ? "aprovado" : (ED.estado === "aprovado" || ED.estado === "enviado") ? "submetido" : ED.estado;
+  const campos = ja ? { aprov_comercial_por: null, aprov_comercial_em: null } : { aprov_comercial_por: userEmail, aprov_comercial_em: new Date().toISOString() };
+  const estado = ja ? ((ED.estado === "aprovado" || ED.estado === "enviado") ? "submetido" : ED.estado) : "aprovado";
   const { error } = await db.from("orcamentos").update({ ...campos, estado, atualizado_em: new Date().toISOString() }).eq("id", ED.id);
   if (error) return erro("Erro: " + error.message);
   await carregarOrcamentos(); desenharOrcamentos();
   const fresco = orcamentos.find((x) => x.id === ED.id); if (fresco) { prepararED(fresco); orcSujo = false; desenharOrcTudo(); }
-  toast(ja ? "Aprovação retirada" : ambos ? "Aprovado pelos dois – já pode enviar" : "Aprovado (falta a aprovação do " + (outro === "comercial" ? "comercial" : "gerência") + ")");
+  toast(ja ? "Aprovação retirada" : "Aprovado pelo comercial – já pode enviar");
 }
 
 /* ---------- PDF ---------- */
@@ -2274,7 +2245,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
   });
   y += hCli + 22;
   // um quadro por artigo: 1. artigo  →  1.1 cor + preço, 1.2 cor + preço…
-  const arts = o.artigos.map((a) => ({ a, cs: a.cores.filter((c) => prov || (c.incluir && c.preco_final !== null && c.preco_final !== undefined)) })).filter((x) => x.cs.length);
+  const arts = o.artigos.map((a) => ({ a, cs: a.cores.filter((c) => prov || (c.incluir && regC(c) && c.preco_final !== null && c.preco_final !== undefined)) })).filter((x) => x.cs.length);
   const LBL = 74, PADI = 10, colW = (CW - 2 * PADI) / 2;
   arts.forEach(({ a, cs }, i) => {
     const pares = [["Tipo de malha", a.tipo_malha], ["Composição", a.composicao], ["Gramagem", a.gramagem !== null && a.gramagem !== undefined ? numPT(a.gramagem) + " g/m²" : ""],
@@ -2304,7 +2275,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
       pdf.linha(M, y, M + CW, y, LINHA, 0.5);
       pdf.texto(M + PADI, y + 16, `${i + 1}.${j + 1}`, { sz: 10, neg: true, c: BLUE });
       pdf.texto(M + PADI + 34, y + 16, nomeCor(c), { sz: 10.5, c: NAVY });
-      if (prov) pdf.texto(W - M - PADI, y + 16, "Aguarda indicação de preços", { sz: 9.5, c: CINZA, dir: true }); else pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, a.preco_unidade), { sz: 11, neg: true, c: BLUE, dir: true });
+      if (prov) pdf.texto(W - M - PADI, y + 16, "Aguarda indicação de preços", { sz: 9.5, c: CINZA, dir: true }); else pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, "kg"), { sz: 11, neg: true, c: BLUE, dir: true });
       y += 24;
     });
     pdf.caixa(M, y0, CW, y - y0, BLUE, 0.9);
@@ -2335,7 +2306,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
 }
 async function prepararSaidaOrc() { // guarda e confirma que há o que enviar
   if (!(await guardarOrc({ silencioso: true }))) return null;
-  if (!incluidasOrc(ED).length) { $("#orcErro").textContent = "Selecione (passo 3) pelo menos uma linha com preço final para o orçamento."; return null; }
+  if (!incluidasOrc(ED).length) { $("#orcErro").textContent = "Selecione (quadro 2) pelo menos uma linha registada pela gerência para o orçamento."; return null; }
   return ED;
 }
 $("#btnOrcPdf").onclick = async () => {
@@ -2345,6 +2316,20 @@ $("#btnOrcPdf").onclick = async () => {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   $("#orcInfo").textContent = "PDF descarregado: " + nomePdfOrc(o);
 };
+// Rascunho .eml (abre no Outlook como mensagem por enviar, já com o PDF anexado): o mailto: não consegue anexar ficheiros
+const b64Linhas = (b) => b.replace(/(.{76})/g, "$1\r\n");
+const b64Utf8 = (t) => btoa(unescape(encodeURIComponent(t)));
+function emlRascunho({ para, assunto, corpo, pdfNome, pdfB64 }) {
+  const lim = "----=_inova_" + Math.random().toString(36).slice(2);
+  return ["X-Unsent: 1", `To: ${para}`, `Subject: =?UTF-8?B?${b64Utf8(assunto)}?=`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${lim}"`, "",
+    `--${lim}`, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "", b64Linhas(b64Utf8(corpo)), "",
+    `--${lim}`, `Content-Type: application/pdf; name="${pdfNome}"`, "Content-Transfer-Encoding: base64", `Content-Disposition: attachment; filename="${pdfNome}"`, "", b64Linhas(pdfB64), "",
+    `--${lim}--`, ""].join("\r\n");
+}
+function descarregarFicheiro(blob, nome) {
+  const url = URL.createObjectURL(blob), l = document.createElement("a"); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
 $("#btnOrcEmail").onclick = async () => {
   const btn = $("#btnOrcEmail"), erro = (m) => { $("#orcErro").textContent = m; };
   const d = destinosOrc();
@@ -2353,18 +2338,33 @@ $("#btnOrcEmail").onclick = async () => {
   btn.disabled = true; btn.textContent = "A guardar…";
   try {
     const o = await prepararSaidaOrc(); if (!o) return;
-    if (!aprovadoOrc(o)) return erro("Faltam aprovações: " + [!o.aprov_comercial_em ? "comercial" : "", !o.aprov_orcamentista_em ? "gerência" : ""].filter(Boolean).join(" e ") + ". O orçamento tem de ser aprovado pelos dois antes de ser enviado.");
+    if (!aprovadoOrc(o)) return erro("Falta a aprovação do comercial (no fim do quadro 1). Todas as linhas a enviar têm de estar registadas pela gerência.");
     const n = incluidasOrc(o).length;
-    if (!confirm(`Enviar o orçamento ${numOrc(o)} (${n} linha${n === 1 ? "" : "s"}) em PDF para:\n\n• ${[d.eu, ...d.copias].filter(Boolean).join("\n• ")} (equipa)` + (d.comCliente ? `\n• ${d.cliente} (CLIENTE)` : "\n\nO cliente NÃO recebe este email."))) return;
-    btn.textContent = "A enviar…";
+    if (!confirm(`Gerar o orçamento ${numOrc(o)} (${n} linha${n === 1 ? "" : "s"}) em PDF e enviar a cópia interna para:\n\n• ${[d.eu, ...d.copias].filter(Boolean).join("\n• ")} (equipa)` +
+      (d.comCliente ? `\n\nO cliente (${d.cliente}) NÃO recebe nada automaticamente: vai ser aberto um rascunho no Outlook com o PDF anexado, para o enviar você.` : "\n\nO cliente NÃO recebe este email."))) return;
+    btn.textContent = "A gerar…";
     const assunto = `Orçamento ${numOrc(o)} – ${o.cliente}`;
     const mensagem = "Exmos. Senhores,\n\nSegue em anexo o orçamento solicitado.\n\nFicamos ao dispor para qualquer esclarecimento.\n\nCom os melhores cumprimentos,\nDepartamento Comercial";
+    const pdfNome = nomePdfOrc(o), pdfB64 = pdfBase64(pdfOrcamento(o));
+    if (d.comCliente) { // 1) rascunho para o Outlook (PDF + .eml) – nunca é enviado ao cliente automaticamente
+      const bytes = Uint8Array.from(atob(pdfB64), (ch) => ch.charCodeAt(0)), pdfFile = new File([bytes], pdfNome, { type: "application/pdf" });
+      const movel = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      if (movel && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        try { await navigator.share({ files: [pdfFile], title: assunto, text: mensagem }); } catch { /* cancelado */ }
+      } else {
+        descarregarFicheiro(pdfFile, pdfNome);
+        setTimeout(() => descarregarFicheiro(new Blob([emlRascunho({ para: d.cliente, assunto, corpo: mensagem, pdfNome, pdfB64 })], { type: "message/rfc822" }), pdfNome.replace(/\.pdf$/i, "") + ".eml"), 500);
+      }
+    }
+    btn.textContent = "A enviar…";
+    const linhas_internas = incluidasOrc(o).map(({ a, c, i, j }) => ({ ref: `${i + 1}.${j + 1} ${nomeCor(c)}${a.descricao ? " (" + a.descricao + ")" : ""}`, acabamento: c.acab_interno || "", obs: c.obs_interna || "" }));
     const { data, error } = await db.functions.invoke("enviar-email-orcamento", {
-      body: { orcamento_id: o.id, copias: d.copias, enviar_cliente: d.comCliente, obs_internas: o.obs_internas || "", comercial: o.comercial || "", assunto, mensagem, pdf_nome: nomePdfOrc(o), pdf_base64: pdfBase64(pdfOrcamento(o)) },
+      body: { orcamento_id: o.id, copias: d.copias, enviar_cliente: false, obs_internas: o.obs_internas || "", comercial: o.comercial || "", assunto, mensagem, linhas_internas, pdf_nome: pdfNome, pdf_base64: pdfB64 },
     });
     if (error || !data || !data.ok) { erro((error ? await erroFuncao(error) : (data && data.erro) || "Falha no envio.") + " Pode usar “⬇ PDF” e enviar manualmente."); return; }
     try { localStorage.setItem(ORC_COPIAS_KEY, $("#orcCopias").value.trim()); } catch { /* ignora */ }
-    toast(data.aviso ? "Enviado. Atenção: " + data.aviso : "Orçamento enviado por email"); orcSujo = false; $("#modalOrc").close(); await carregar();
+    toast(d.comCliente ? "Cópia interna enviada. Abra o rascunho do Outlook (ficheiro .eml descarregado) para enviar ao cliente." : data.aviso ? "Enviado. Atenção: " + data.aviso : "Orçamento enviado por email");
+    orcSujo = false; $("#modalOrc").close(); await carregar();
   } finally { btn.disabled = false; btn.textContent = "✉ Guardar e enviar por email"; }
 };
 $("#btnApagarOrc").onclick = () => { const o = orcamentos.find((x) => x.id === ED.id); if (o) apagarOrc(o); else $("#modalOrc").close(); };

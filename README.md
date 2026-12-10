@@ -177,3 +177,14 @@ Novo menu **Orçamentos** (comercial → orçamentista → aprovação dos dois 
 
 ### Atualização 16 – Importar amostras (CSV)
 Menu Amostras → **⬆ Importar**. Substituir `index.html`, `app.js`, `styles.css`, `sw.js`, `README.md` (não requer alterações no Supabase). Ficheiro CSV (Excel → Guardar como → CSV UTF-8); a referência identifica a amostra; existentes: só atualiza campos preenchidos e diferentes; novas: criadas (com movimento de stock inicial se houver "Stock (m)"); stock das existentes nunca é alterado (só alerta).
+
+## Atualização 18 – Listas em linhas e novo desenho dos Orçamentos
+
+1. **SQL (Supabase → SQL Editor):** executar `migracao_v15.sql` (nova cor "Cores Médias", registo da gerência por linha, acabamento/observações internos por linha). Pode ser executado mais de uma vez.
+2. **Função de email:** voltar a publicar `supabase/functions/enviar-email-orcamento/index.ts` (Edge Functions → enviar-email-orcamento → colar e *Deploy*). Passa a exigir a aprovação do comercial e todas as linhas a enviar registadas pela gerência; o email interno inclui o acabamento/observações internos por linha.
+3. Substituir no GitHub: `index.html`, `app.js`, `styles.css`, `sw.js` (e `schema.sql`); Ctrl+F5.
+
+O que mudou:
+- **Todos os menus em linhas** (encomendas: n.º, ref. cliente, cliente, comercial, situação, artigo, data do cliente, prazo de entrega).
+- **Orçamentos:** cores 1/2 Branco, Branco Óptico, Cores Claras, Cores Médias, Cores Escuras, Cores Especiais; preço sempre em €/kg com caixa não editável do equivalente em €/m (= €/kg × gramagem × largura(m) ÷ 1000); o quadro de preços separado desapareceu: cada linha de cor tem o seu bloco (gerência: mín./máx. + **Registar**/**Editar**; comercial: barra, − / + e campo de preço livre acima do limite da barra); acabamento e observações internos por linha; nota por defeito "Preços válidos por 3 meses"; aprovação do comercial no fim do quadro 1.
+- **Guardar e enviar por email** com "Enviar também ao cliente": gera o PDF e um rascunho `.eml` (abre no Outlook com o PDF anexado); o cliente nunca recebe nada automaticamente.
