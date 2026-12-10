@@ -527,14 +527,14 @@ function desenharAmostras() {
     : `<div class="vazio">${amostras.length ? "Nenhuma amostra com estes filtros." : "Ainda não há amostras. Toque em “+ Nova amostra”."}</div>`;
 }
 
-const CAB_AMO = `<div class="lin-cab lin-amo"><span>Ref.</span><span>Artigo</span><span>Tipo de malha</span><span>Composição</span><span>g/m²</span><span>Largura</span><span>Cor</span><span>Preço</span><span>Stock</span><span></span></div>`;
+const CAB_AMO = `<div class="lin-cab lin-amo"><span>Ref.</span><span>Artigo</span><span>Tipo de malha</span><span>Composição</span><span>g/m²</span><span>Largura</span><span>Cor</span><span>Preço tabela</span><span>Stock</span><span></span></div>`;
 function cartaoAmo(am) {
   const st = estadoStock(am), s = stockDe(am), tip = st === "zero" ? "Sem stock" : st === "baixo" ? `Stock baixo (mínimo ${numPT(am.stock_minimo_m)} m)` : "";
   return `<div class="lin lin-amo s-${st} ${am.ativa ? "" : "inativa"}" data-amo="${am.id}">
     <span class="c-num" data-l="Ref."><b>${esc(am.referencia)}</b></span><span class="c-cli">${esc(am.descricao)}${am.ativa ? "" : " · inativa"}</span>
     <span data-l="Malha">${esc(am.ligamento || "—")}</span><span data-l="Comp.">${esc(am.composicao || "—")}</span>
     <span data-l="g/m²">${am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—"}</span><span data-l="Larg.">${am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"}</span>
-    <span data-l="Cor">${esc(am.cores || "—")}</span><span data-l="Preço">${am.preco != null ? numPT(am.preco) + " €/" + (am.preco_unidade || "kg") : "—"}</span>
+    <span data-l="Cor">${esc(am.cores || "—")}</span><span class="c-preco" data-l="Preço">${am.preco != null ? `<b>${eurTxt(am.preco, "kg")}</b><small class="muted">${esc(mTxt(am, am.preco))}</small>` : "—"}</span>
     <span class="stock s-${st}" title="${esc(tip)}">${numPT(s)} m</span>
     <span><button type="button" class="btn-lixo" data-del-amo="${am.id}" title="Eliminar amostra" aria-label="Eliminar amostra ${esc(am.referencia)}">🗑</button></span></div>`;
 }
