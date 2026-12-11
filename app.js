@@ -1729,7 +1729,7 @@ $("#ficheiroRestaurar").addEventListener("change", async (ev) => {
            o comercial ajusta o preço final com o botão de deslocação (nunca abaixo do mínimo).
    Fase 3: aprovação dos dois, seleção do que enviar, PDF e email.
    ==================================================================== */
-const TIPOS_COR = [["meio_branco", "1/2 Branco"], ["branco_optico", "Branco Óptico"], ["claras", "Cores Claras"], ["medias", "Cores Médias"], ["escuras", "Cores Escuras"]];
+const TIPOS_COR = [["cru", "Cru"], ["meio_branco", "1/2 Branco"], ["branco_optico", "Branco Óptico"], ["claras", "Cores Claras"], ["medias", "Cores Médias"], ["escuras", "Cores Escuras"]];
 const FIXAS = TIPOS_COR.map((t) => t[0]);
 const NOME_TIPO = { ...Object.fromEntries(TIPOS_COR), branco: "Branco" }; // "Branco" só existe em orçamentos antigos
 const ESTADOS_ORC = { rascunho: "Rascunho", submetido: "Em preços / aprovação", aprovado: "Aprovado", enviado: "Enviado" };
