@@ -1525,7 +1525,7 @@ function pdfPedido(p, linhas) {
   y += 26 + 18;
   // ---- nota (cinzento) ----
   if (y + 30 > lim) novaPagina();
-  { const NOTAS = ["Preços gerais de tabela a confirmar após consulta", "Preços para quantidades acima de 300 metros", "Preço de produção de amostras corresponde ao dobro do preço de tabela."], hN = 14 + NOTAS.length * 14;
+  { const NOTAS = ["Preços gerais de tabela a confirmar após consulta", "Preços para quantidades acima de 300 metros", "Preço de amostras corresponde ao dobro do preço de tabela."], hN = 14 + NOTAS.length * 14;
     if (y + hN > lim) novaPagina();
     pdf.rect(M, y, CW, hN, [243, 244, 246]); pdf.rect(M, y, 5, hN, [156, 163, 175]);
     pdf.texto(M + 16, y + 19, "Nota:", { sz: 10.5, neg: true, c: CINZA2 });
@@ -2363,7 +2363,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
     y += 16;
   });
   // informações gerais para o cliente (não específicas de um artigo)
-  const FIXAS_ORC = ["Preços válidos por 3 meses", "Preços para quantidades acima de 300 metros", "Preço de produção de amostras corresponde ao dobro do preço de tabela."], fixasMin = FIXAS_ORC.map((t) => t.toLowerCase().replace(/\.$/, ""));
+  const FIXAS_ORC = ["Preços válidos por 3 meses", "Preços para quantidades acima de 300 metros", "Preço de amostras corresponde ao dobro do preço de tabela."], fixasMin = FIXAS_ORC.map((t) => t.toLowerCase().replace(/\.$/, ""));
   const infoC = [...FIXAS_ORC, ...String(o.info_cliente || "").split("\n").map((t) => t.trim()).filter((t) => t && !fixasMin.includes(t.toLowerCase().replace(/\.$/, "")))].join("\n"); // notas por defeito sempre; o que o comercial escrever vem a seguir
   { // a validade aparece sempre; o que o comercial escrever vem noutras linhas
     const ls = infoC.split("\n").flatMap((t) => pdf.quebrar(t || " ", CW - 2 * 14 - 5, 10, false)), h = 34 + ls.length * 13 + 8;
