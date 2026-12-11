@@ -556,8 +556,16 @@ const CAMPOS_AMO = ["referencia", "descricao", "composicao", "gramagem", "largur
 formAmo.estampada.addEventListener("change", () => $("#boxLinksAmo").classList.toggle("hidden", !formAmo.estampada.checked));
 const NUM_AMO = ["gramagem", "largura_cm", "preco", "preco_minimo", "stock_minimo_m"];
 
+// preços por kg: escreve-se o número e, ao dar Enter (ou sair do campo), fica "10,00 €/kg"
+const lerPreco = (s) => { let t = String(s ?? "").replace(/[^\d,.\-]/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); const v = parseFloat(t); return Number.isNaN(v) ? null : v; };
+const fmtKg = (v) => (v === null || v === undefined || v === "" ? "" : Number(v).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/kg");
+["preco", "preco_minimo"].forEach((n) => {
+  const el = formAmo[n], fixar = () => { const v = lerPreco(el.value); el.value = v === null ? "" : fmtKg(v); atualizarPrecosM(); };
+  el.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); fixar(); } });
+  el.addEventListener("change", fixar); el.addEventListener("blur", fixar); el.addEventListener("focus", () => el.select());
+});
 function atualizarPrecosM() { // €/m = €/kg × gramagem(g/m²) × largura(m) ÷ 1000 (caixas não editáveis)
-  const g = nz(formAmo.gramagem.value), l = nz(formAmo.largura_cm.value), f = (v) => { const k = nz(v); return k === null || !g || !l ? "—" : (k * g * (l / 100) / 1000).toLocaleString("pt-PT", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " €/m"; };
+  const g = nz(formAmo.gramagem.value), l = nz(formAmo.largura_cm.value), f = (v) => { const k = lerPreco(v); return k === null || !g || !l ? "—" : (k * g * (l / 100) / 1000).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/m"; };
   $("#amoPrecoM").value = f(formAmo.preco.value); $("#amoMinM").value = f(formAmo.preco_minimo.value);
 }
 ["preco", "preco_minimo", "gramagem", "largura_cm"].forEach((n) => formAmo[n].addEventListener("input", atualizarPrecosM));
@@ -566,7 +574,7 @@ function abrirAmo(am) {
   formAmo.reset();
   $("#amoErro").textContent = "";
   $("#amoTitulo").textContent = am ? "Amostra " + am.referencia : "Nova amostra";
-  if (am) { CAMPOS_AMO.forEach((c) => formAmo[c].value = am[c] ?? ""); formAmo.ativa.checked = !!am.ativa; formAmo.estampada.checked = !!am.estampada; linksAmo.set(am.imagens_links); }
+  if (am) { CAMPOS_AMO.forEach((c) => formAmo[c].value = am[c] ?? ""); formAmo.ativa.checked = !!am.ativa; formAmo.estampada.checked = !!am.estampada; linksAmo.set(am.imagens_links); ["preco", "preco_minimo"].forEach((n) => { formAmo[n].value = fmtKg(am[n]); }); }
   else { formAmo.ativa.checked = true; linksAmo.set(""); }
   $("#boxLinksAmo").classList.toggle("hidden", !formAmo.estampada.checked);
   atualizarPrecosM();
@@ -585,6 +593,7 @@ formAmo.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const dados = {};
   CAMPOS_AMO.forEach((c) => { const v = formAmo[c].value.trim(); dados[c] = v === "" ? null : v; });
+  ["preco", "preco_minimo"].forEach((c) => { dados[c] = lerPreco(dados[c]); });
   NUM_AMO.forEach((c) => { if (dados[c] !== null) dados[c] = Number(dados[c]); });
   dados.ativa = formAmo.ativa.checked; dados.preco_unidade = "kg";
   if (linksAmo.invalido()) { $("#amoErro").textContent = "Os links das imagens devem começar por https://"; return; }
@@ -1446,16 +1455,18 @@ function pdfPedido(p, linhas) {
   const cli = dadosCliente(p);
   if (window.LOGO_PDF) pdf.imagem(atob(window.LOGO_PDF.b64), window.LOGO_PDF.w, window.LOGO_PDF.h);
   const lim = H - 56; // limite inferior do conteúdo (rodapé abaixo)
-  // colunas: Referência, Artigo, Cor, Composição, Preço, N.º Cartazes, Metros
-  const larguras = [56, 112, 64, 100, 66, 58, 67]; const xs = []; let acc = M; larguras.forEach((w) => { xs.push(acc); acc += w; });
-  const PAD = 6, dir = [false, false, false, false, true, true, true];
+  // colunas: Referência, Artigo, Cor, Composição, Gramagem, Largura, Preço €/kg, Preço €/m, N.º Cartazes, Metros (o cabeçalho "Preço" cobre as duas colunas de preço)
+  const larguras = [48, 80, 44, 68, 48, 44, 60, 52, 32, 47]; const xs = []; let acc = M; larguras.forEach((w) => { xs.push(acc); acc += w; });
+  const PAD = 4, dir = [false, false, false, false, true, true, true, true, true, true];
   const colX = (i) => (dir[i] ? xs[i] + larguras[i] - PAD : xs[i] + PAD), colW = (i) => larguras[i] - 2 * PAD;
   let y = 0;
-  const rotulos = ["Referência", "Artigo", "Cor", "Composição", "Preço", "N.º Cartazes", "Metros"];
+  const rotulos = ["Referência", "Artigo", "Cor", "Composição", "Gramagem", "Largura", null, null, "N.º Cartazes", "Metros"];
+  const ajusta = (t, w, sz0) => { let sz = sz0; while (sz > 5.5 && t.split(" ").some((p) => pdf.larg(p, sz, true) > w)) sz -= 0.25; return sz; }; // encolhe o tipo de letra até a palavra caber
   const cabecalhoTabela = () => {
     pdf.rect(M, y, CW, 30, BLUE);
-    rotulos.forEach((r, i) => pdf.quebrar(r, colW(i), 8.5, true).forEach((t, k, arr) =>
-      pdf.texto(colX(i), y + (arr.length > 1 ? 12 : 19) + k * 10, t, { sz: 8.5, neg: true, c: BR, dir: dir[i] })));
+    rotulos.forEach((r, i) => { if (!r) return; const sz = ajusta(r, colW(i), 8.5); pdf.quebrar(r, colW(i), sz, true).forEach((t, k, arr) =>
+      pdf.texto(colX(i), y + (arr.length > 1 ? 12 : 19) + k * 10, t, { sz, neg: true, c: BR, dir: dir[i] })); });
+    pdf.texto(xs[6] + (larguras[6] + larguras[7]) / 2 - pdf.larg("Preço", 8.5, true) / 2, y + 19, "Preço", { sz: 8.5, neg: true, c: BR });
     y += 30;
   };
   const novaPagina = () => { // páginas seguintes: faixa fina azul com o nome da empresa
@@ -1491,12 +1502,17 @@ function pdfPedido(p, linhas) {
   linhas.forEach((l, i) => {
     const art = [...pdf.quebrar(l.descricao || "", colW(1), 9, false).map((x) => [x, 9, NAVY]), ...(l.obs ? pdf.quebrar(l.obs, colW(1), 8, false).map((x) => [x, 8, CINZA2]) : [])];
     const one = (x, sz = 9, c = NAVY) => [[x, sz, c]];
+    const am = amostras.find((x) => x.id === l.amostra_id) || {}, f = am.gramagem && am.largura_cm ? am.gramagem * (am.largura_cm / 100) / 1000 : 0; // kg por metro
+    const pv = l.preco === null || l.preco === undefined || l.preco === "" ? null : Number(l.preco), kg = pv === null ? null : l.preco_unidade === "kg" ? pv : f ? pv / f : null, pm = pv === null ? null : l.preco_unidade === "kg" ? (f ? pv * f : null) : pv;
+    const eu = (v, un, col) => { const t = v === null ? "—" : Number(v).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/" + un; return [[t, Math.min(9, ajusta(t, colW(col), 9)), NAVY]]; };
     const cel = [[[l.referencia, 9.5, NAVY]], art, pdf.quebrar(l.cor || "—", colW(2), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]),
-      pdf.quebrar(l.composicao || "—", colW(3), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]), one(precoTxt(l)), one(String(l.cartazes), 10), one(l.metros ? numPT(l.metros, 2) + " m" : "—")];
+      pdf.quebrar(l.composicao || "—", colW(3), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]),
+      one(am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—", Math.min(9, ajusta(am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—", colW(4), 9))), one(am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"),
+      eu(kg, "kg", 6), eu(pm, "m", 7), one(String(l.cartazes), 10), one(l.metros ? numPT(l.metros, 2) + " m" : "—", Math.min(9, ajusta(l.metros ? numPT(l.metros, 2) + " m" : "—", colW(9), 9)))];
     const h = Math.max(...cel.map((c) => c.length)) * 12 + 11;
     if (y + h > lim) { novaPagina(); cabecalhoTabela(); }
     if (i % 2 === 0) pdf.rect(M, y, CW, h, ZEBRA);
-    cel.forEach((ls, ci) => ls.forEach(([tx, sz, c], k) => pdf.texto(colX(ci), y + 15 + k * 12, tx, { sz, neg: ci === 0 || ci === 5, dir: dir[ci], c: tx === "—" ? CINZA : c })));
+    cel.forEach((ls, ci) => ls.forEach(([tx, sz, c], k) => pdf.texto(colX(ci), y + 15 + k * 12, tx, { sz, neg: ci === 0 || ci === 8, dir: dir[ci], c: tx === "—" ? CINZA : c })));
     pdf.linha(M, y + h, M + CW, y + h, [209, 213, 219], 0.4);
     y += h;
   });
@@ -1504,8 +1520,8 @@ function pdfPedido(p, linhas) {
   if (y + 30 > lim) novaPagina();
   pdf.rect(M, y, CW, 26, BLUE);
   pdf.texto(colX(0), y + 17, `Total · ${linhas.length} referência${linhas.length === 1 ? "" : "s"}`, { sz: 10.5, neg: true, c: BR });
-  pdf.texto(colX(5), y + 17, String(nCart), { sz: 11, neg: true, c: BR, dir: true });
-  pdf.texto(colX(6), y + 17, nMet ? numPT(nMet, 2) + " m" : "—", { sz: 11, neg: true, c: BR, dir: true });
+  pdf.texto(colX(8), y + 17, String(nCart), { sz: 11, neg: true, c: BR, dir: true });
+  pdf.texto(colX(9), y + 17, nMet ? numPT(nMet, 2) + " m" : "—", { sz: 11, neg: true, c: BR, dir: true });
   y += 26 + 18;
   // ---- nota (cinzento) ----
   if (y + 30 > lim) novaPagina();
@@ -1917,7 +1933,7 @@ const kgParaM = (a, kg) => { // €/kg → €/m: preço/kg × (gramagem g/m² �
   const g = nz(a.gramagem), l = nz(a.largura_cm);
   return kg === null || kg === undefined || !g || !l ? null : kg * g * (l / 100) / 1000;
 };
-const mTxt = (a, kg) => { const m = kgParaM(a, kg); return m === null ? "—" : m.toLocaleString("pt-PT", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " €/m"; };
+const mTxt = (a, kg) => { const m = kgParaM(a, kg); return m === null ? "—" : m.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/m"; };
 const topoSlider = (c) => Math.max(Math.ceil((c.preco_max ?? c.preco_min ?? 0) * 1.2 * 20) / 20, c.preco_final ?? 0, r2((c.preco_min ?? 0) + 0.5)); // limite da barra: máx.+20 % (o campo ao lado permite ir além)
 function ajusteHtml(a, c) {
   if (!regC(c)) return `<div class="orc-ajuste off"><span class="muted">O comercial define o preço depois de a gerência registar o mínimo e o máximo.</span></div>`;
