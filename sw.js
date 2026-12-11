@@ -1,5 +1,5 @@
 // Service worker: guarda a app para abrir depressa; vai sempre buscar a versão nova à rede quando há ligação.
-const CACHE = "malhas-v39";
+const CACHE = "malhas-v40";
 const SHELL = ["./", "index.html", "app.js", "styles.css", "logo.js", "config.js", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

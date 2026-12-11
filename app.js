@@ -1456,7 +1456,7 @@ function pdfPedido(p, linhas) {
   if (window.LOGO_PDF) pdf.imagem(atob(window.LOGO_PDF.b64), window.LOGO_PDF.w, window.LOGO_PDF.h);
   const lim = H - 56; // limite inferior do conteúdo (rodapé abaixo)
   // colunas: Referência, Artigo, Cor, Composição, Gramagem, Largura, Preço €/kg, Preço €/m, N.º Cartazes, Metros (o cabeçalho "Preço" cobre as duas colunas de preço)
-  const larguras = [48, 80, 44, 68, 48, 44, 60, 52, 32, 47]; const xs = []; let acc = M; larguras.forEach((w) => { xs.push(acc); acc += w; });
+  const larguras = [44, 72, 52, 96, 42, 38, 52, 46, 36, 45]; const xs = []; let acc = M; larguras.forEach((w) => { xs.push(acc); acc += w; });
   const PAD = 4, dir = [false, false, false, false, true, true, true, true, true, true];
   const colX = (i) => (dir[i] ? xs[i] + larguras[i] - PAD : xs[i] + PAD), colW = (i) => larguras[i] - 2 * PAD;
   let y = 0;
@@ -1502,11 +1502,12 @@ function pdfPedido(p, linhas) {
   linhas.forEach((l, i) => {
     const art = [...pdf.quebrar(l.descricao || "", colW(1), 9, false).map((x) => [x, 9, NAVY]), ...(l.obs ? pdf.quebrar(l.obs, colW(1), 8, false).map((x) => [x, 8, CINZA2]) : [])];
     const one = (x, sz = 9, c = NAVY) => [[x, sz, c]];
+    const dois = (txt, col) => { let sz = 9, ls = pdf.quebrar(txt || "—", colW(col), sz, false); while (ls.length > 2 && sz > 6.5) { sz -= 0.5; ls = pdf.quebrar(txt || "—", colW(col), sz, false); } return ls.map((x) => [x, sz, x === "—" ? CINZA : NAVY]); }; // no máximo 2 linhas: reduz a letra se for preciso
     const am = amostras.find((x) => x.id === l.amostra_id) || {}, f = am.gramagem && am.largura_cm ? am.gramagem * (am.largura_cm / 100) / 1000 : 0; // kg por metro
     const pv = l.preco === null || l.preco === undefined || l.preco === "" ? null : Number(l.preco), kg = pv === null ? null : l.preco_unidade === "kg" ? pv : f ? pv / f : null, pm = pv === null ? null : l.preco_unidade === "kg" ? (f ? pv * f : null) : pv;
     const eu = (v, un, col) => { const t = v === null ? "—" : Number(v).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/" + un; return [[t, Math.min(9, ajusta(t, colW(col), 9)), NAVY]]; };
-    const cel = [[[l.referencia, 9.5, NAVY]], art, pdf.quebrar(l.cor || "—", colW(2), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]),
-      pdf.quebrar(l.composicao || "—", colW(3), 9, false).map((x) => [x, 9, x === "—" ? CINZA : NAVY]),
+    const cel = [[[l.referencia, 9.5, NAVY]], art, dois(l.cor, 2),
+      dois(l.composicao, 3),
       one(am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—", Math.min(9, ajusta(am.gramagem ? numPT(am.gramagem, 1) + " g/m²" : "—", colW(4), 9))), one(am.largura_cm ? numPT(am.largura_cm, 1) + " cm" : "—"),
       eu(kg, "kg", 6), eu(pm, "m", 7), one(String(l.cartazes), 10), one(l.metros ? numPT(l.metros, 2) + " m" : "—", Math.min(9, ajusta(l.metros ? numPT(l.metros, 2) + " m" : "—", colW(9), 9)))];
     const h = Math.max(...cel.map((c) => c.length)) * 12 + 11;
