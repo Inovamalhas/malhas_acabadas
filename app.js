@@ -200,14 +200,15 @@ const CAB_ENC = `<div class="lin-cab lin-enc"><span>N.º enc.</span><span>Ref. c
 // uma linha por artigo (só o essencial; o resto vê-se ao abrir a encomenda)
 function linhasEnc(e) {
   const vis = ETAPAS.includes(filtro) ? e.artigos.filter((a) => a.estado === filtro) : e.artigos;
-  const com = comNome(comIdEnc(e)), cab = (rep) => rep ? `<span class="c-num"></span><span></span><span class="c-cli"></span><span></span>` : `<span class="c-num" data-l="Enc."><b>${esc(e.numero)}</b></span><span data-l="Ref.">${esc(e.ref_cliente || "—")}</span><span class="c-cli">${esc(e.cliente)}</span><span data-l="💼">${esc(com || "—")}</span>`;
-  if (!vis.length) return `<div class="lin lin-enc ${encComAtraso(e) ? "mau" : ""}" data-id="${e.id}">${cab(false)}<span class="muted">—</span><span class="muted c-art">Sem artigos</span><span>—</span><span>—</span><span>—</span></div>`;
-  return vis.map((a, k) => {
-    const mau = artComAtraso(a) || foraDoPedido(a);
-    return `<div class="lin lin-enc ${k ? "rep" : ""} ${mau ? "mau" : ""}" data-id="${e.id}" style="--c:${CORES[a.estado]}">${cab(k > 0)}
-      <span><span class="situ" style="--c:${CORES[a.estado]}">${esc(NOMES[a.estado].replace(/^\d · /, ""))}</span></span>
-      <span class="c-art">${esc(a.descricao)}</span><span class="c-cor" data-l="Cor">${esc(a.cor || "—")}</span><span data-l="Cliente">${fmtData(a.data_pedida_cliente)}</span><span data-l="Entrega"><b>${fmtData(a.data_prev_entrega_cliente)}</b>${mau ? " ⚠" : ""}</span></div>`;
-  }).join("");
+  const com = comNome(comIdEnc(e)), cab = () => `<span class="c-num" data-l="Enc."><b>${esc(e.numero)}</b></span><span data-l="Ref.">${esc(e.ref_cliente || "—")}</span><span class="c-cli">${esc(e.cliente)}</span><span data-l="💼">${esc(com || "—")}</span>`;
+  if (!vis.length) return `<div class="lin lin-enc ${encComAtraso(e) ? "mau" : ""}" data-id="${e.id}">${cab()}<span class="muted">—</span><span class="muted c-art">Sem artigos</span><span>—</span><span>—</span><span>—</span></div>`;
+  // um bloco por encomenda: n.º, ref., cliente e comercial ficam unidos (uma só célula) e cada artigo é uma linha
+  const mau = vis.some((a) => artComAtraso(a) || foraDoPedido(a));
+  return `<div class="lin lin-enc grp ${mau ? "mau" : ""}" data-id="${e.id}" style="--n:${vis.length};--c:${vis.length > 1 ? "#103e62" : CORES[vis[0].estado]}"><div class="g-head">${cab()}</div>` + vis.map((a, k) => {
+    const m = artComAtraso(a) || foraDoPedido(a);
+    return `<div class="g-art ${k ? "nx" : ""}" style="--r:${k + 1}"><span><span class="situ" style="--c:${CORES[a.estado]}">${esc(NOMES[a.estado].replace(/^\d · /, ""))}</span></span>
+      <span class="c-art">${esc(a.descricao)}</span><span class="c-cor" data-l="Cor">${esc(a.cor || "—")}</span><span data-l="Cliente">${fmtData(a.data_pedida_cliente)}</span><span data-l="Entrega"><b>${fmtData(a.data_prev_entrega_cliente)}</b>${m ? " ⚠" : ""}</span></div>`;
+  }).join("") + `</div>`;
 }
 
 function mudarFiltro(id) {
