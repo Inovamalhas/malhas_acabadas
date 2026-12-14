@@ -513,6 +513,7 @@
       <div class="car-ferramentas">
         <button type="button" class="btn primary" id="btnOrcAddAmostra">+ Artigo de amostra</button>
         <button type="button" class="btn" id="btnOrcAddNovo">+ Novo artigo</button>
+        <button type="button" class="btn" id="btnOrcAddCopia">⧉ Novo artigo por cópia</button>
       </div>
       <label class="obs-box">ℹ️ Informações gerais para o cliente <small class="muted">— aparecem no PDF do orçamento (condições, prazos, validade…); não são específicas de um artigo</small>
         <textarea name="info_cliente" rows="3" placeholder="ex.: Preços válidos por 3 meses"></textarea></label>
@@ -548,6 +549,12 @@
   <input id="orcAmoPesq" type="search" placeholder="Pesquisar referência, artigo, composição…">
   <div id="orcAmoLista" class="sel-lista"></div>
   <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn primary" id="btnOrcAmoOk" disabled>Adicionar (0)</button></div>
+</dialog>
+
+<dialog id="modalOrcCopia">
+  <div class="modal-head"><h2>Novo artigo por cópia</h2><button type="button" class="btn ghost" id="btnFecharOrcCopia">✕</button></div>
+  <p class="muted">Escolha o artigo a copiar. Só é copiado o cabeçalho (referência, artigo, tipo de malha, composição, gramagem, largura, observações); as cores ficam vazias para as definir de novo.</p>
+  <div id="orcCopiaLista" class="sel-lista"></div>
 </dialog>
 
 <dialog id="modalOrcPdf">

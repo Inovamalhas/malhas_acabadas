@@ -2113,6 +2113,20 @@ $("#orcArtigos").addEventListener("click", async (ev) => {
 });
 $("#btnOrcAddNovo").onclick = () => { ED.artigos.push(artigoVazio(null)); orcSujo = true; desenharOrcArtigos(); refrescarOrc23();
   const ult = $("#orcArtigos").querySelector(".orc-art:last-child [data-k=descricao]"); if (ult) ult.focus(); };
+// novo artigo por cópia (só o cabeçalho; as cores ficam vazias)
+$("#btnOrcAddCopia").onclick = () => {
+  if (!ED.artigos.length) { $("#orcErro").textContent = "Ainda não há artigos para copiar."; return; }
+  $("#orcCopiaLista").innerHTML = ED.artigos.map((x, i) => `<div class="sel-item" data-copia="${i}"><span><b>${i + 1}.</b> ${esc(x.descricao || "Novo artigo")} <small class="muted">${[x.referencia, x.tipo_malha, x.composicao, x.gramagem ? x.gramagem + " g/m²" : "", x.largura_cm ? x.largura_cm + " cm" : ""].filter(Boolean).map(esc).join(" · ")}</small></span><span>⧉</span></div>`).join("");
+  $("#modalOrcCopia").showModal();
+};
+$("#btnFecharOrcCopia").onclick = () => $("#modalOrcCopia").close();
+$("#orcCopiaLista").addEventListener("click", (ev) => {
+  const it = ev.target.closest("[data-copia]"); if (!it) return; const o = ED.artigos[+it.dataset.copia]; if (!o) return;
+  const n = artigoVazio(null);
+  ["referencia", "descricao", "tipo_malha", "composicao", "gramagem", "largura_cm", "obs"].forEach((k) => { n[k] = o[k] === undefined ? n[k] : o[k]; });
+  ED.artigos.push(n); $("#modalOrcCopia").close(); orcSujo = true; $("#orcErro").textContent = ""; desenharOrcArtigos(); refrescarOrc23();
+  const g = $("#orcArtigos").querySelector(".orc-art:last-child [data-k=gramagem]"); if (g) { g.scrollIntoView({ block: "center" }); g.focus(); g.select && g.select(); }
+});
 // escolher artigos a partir das amostras
 function desenharOrcAmoLista() {
   const q = $("#orcAmoPesq").value.trim().toLowerCase();
