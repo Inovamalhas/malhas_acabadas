@@ -2387,17 +2387,19 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
   }
   return pdf.ficheiro();
 }
-async function prepararSaidaOrc() { // guarda e confirma que há o que enviar
+async function prepararSaidaOrc(exigirLinhas = true) { // guarda e (para o envio) confirma que há o que enviar
   if (!(await guardarOrc({ silencioso: true }))) return null;
-  if (!incluidasOrc(ED).length) { $("#orcErro").textContent = "Selecione (quadro 2) pelo menos uma linha registada pela gerência para o orçamento."; return null; }
+  if (exigirLinhas && !incluidasOrc(ED).length) { $("#orcErro").textContent = "Selecione (quadro 2) pelo menos uma linha registada pela gerência para o orçamento."; return null; }
   return ED;
 }
 $("#btnOrcPdf").onclick = async () => {
-  const o = await prepararSaidaOrc(); if (!o) return;
-  const url = URL.createObjectURL(pdfBlob(pdfOrcamento(o)));
-  const a = document.createElement("a"); a.href = url; a.download = nomePdfOrc(o); document.body.appendChild(a); a.click(); a.remove();
+  // o PDF pode sempre ser gerado (ex.: para anexar a um pedido de amostras em papel); só o envio ao cliente exige preços aprovados
+  const o = await prepararSaidaOrc(false); if (!o) return;
+  const final = aprovadoOrc(o), nome = final ? nomePdfOrc(o) : nomePdfOrc(o).replace(/\.pdf$/i, "-sem-precos.pdf");
+  const url = URL.createObjectURL(pdfBlob(pdfOrcamento(o, !final)));
+  const a = document.createElement("a"); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  $("#orcInfo").textContent = "PDF descarregado: " + nomePdfOrc(o);
+  $("#orcInfo").textContent = "PDF descarregado: " + nome + (final ? "" : " (sem preços: ainda não estão aprovados; o envio ao cliente só fica disponível depois da aprovação)");
 };
 function descarregarFicheiro(blob, nome) {
   const url = URL.createObjectURL(blob), l = document.createElement("a"); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove();
