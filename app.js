@@ -2295,7 +2295,7 @@ async function aprovarOrc() { // aprovação do comercial (a da gerência é fei
 /* ---------- PDF ---------- */
 const nomePdfOrc = (o) => "Orcamento-" + numOrc(o).replace("/", "-") + "-" + o.cliente.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" +
   new Date().toISOString().slice(0, 10) + ".pdf";
-function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (todas as cores, sem preços)
+function pdfOrcamento(o, prov = false, soIds = null) { // prov: PDF sem preços (todas as cores, ou só as de soIds)
   const pdf = novoPdf(), { W, H } = pdf, M = 36, CW = W - 2 * M;
   const BLUE = [16, 62, 98], NAVY = [31, 42, 68], CLARO = [233, 234, 237], ZEBRA = [244, 246, 249], BR = [255, 255, 255], CINZA = [107, 114, 128], LINHA = [209, 213, 219];
   const cli = dadosCliente(o);
@@ -2327,7 +2327,7 @@ function pdfOrcamento(o, prov = false) { // prov: PDF provisório do pedido (tod
   });
   y += hCli + 22;
   // um quadro por artigo: 1. artigo  →  1.1 cor + preço, 1.2 cor + preço…
-  const arts = o.artigos.map((a) => ({ a, cs: a.cores.filter((c) => prov || (c.incluir && regC(c) && c.preco_final !== null && c.preco_final !== undefined)) })).filter((x) => x.cs.length);
+  const arts = o.artigos.map((a) => ({ a, cs: a.cores.filter((c) => prov ? (!soIds || soIds.has(c.id)) : (c.incluir && regC(c) && c.preco_final !== null && c.preco_final !== undefined)) })).filter((x) => x.cs.length);
   const LBL = 74, PADI = 10, colW = (CW - 2 * PADI) / 2;
   arts.forEach(({ a, cs }, i) => {
     const pares = [["Tipo de malha", a.tipo_malha], ["Composição", a.composicao], ["Gramagem", a.gramagem !== null && a.gramagem !== undefined ? numPT(a.gramagem) + " g/m²" : ""],
@@ -2392,14 +2392,29 @@ async function prepararSaidaOrc(exigirLinhas = true) { // guarda e (para o envio
   if (exigirLinhas && !incluidasOrc(ED).length) { $("#orcErro").textContent = "Selecione (quadro 2) pelo menos uma linha registada pela gerência para o orçamento."; return null; }
   return ED;
 }
-$("#btnOrcPdf").onclick = async () => {
-  // o PDF pode sempre ser gerado (ex.: para anexar a um pedido de amostras em papel); só o envio ao cliente exige preços aprovados
-  const o = await prepararSaidaOrc(false); if (!o) return;
+function baixarPdfOrc(o, soIds) { // soIds: PDF sem preços só com estas linhas (null = todas)
   const final = aprovadoOrc(o), nome = final ? nomePdfOrc(o) : nomePdfOrc(o).replace(/\.pdf$/i, "-sem-precos.pdf");
-  const url = URL.createObjectURL(pdfBlob(pdfOrcamento(o, !final)));
+  const url = URL.createObjectURL(pdfBlob(pdfOrcamento(o, !final, soIds)));
   const a = document.createElement("a"); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   $("#orcInfo").textContent = "PDF descarregado: " + nome + (final ? "" : " (sem preços: ainda não estão aprovados; o envio ao cliente só fica disponível depois da aprovação)");
+}
+$("#btnOrcPdf").onclick = async () => {
+  // o PDF pode sempre ser gerado (ex.: para anexar a um pedido de amostras em papel); só o envio ao cliente exige preços aprovados
+  const o = await prepararSaidaOrc(false); if (!o) return;
+  if (aprovadoOrc(o)) return baixarPdfOrc(o, null);
+  const L = linhasOrc(o);
+  $("#orcPdfLista").innerHTML = o.artigos.map((a, i) => a.cores.length ? `<div class="orc-e-art"><b>${i + 1}. ${esc(a.descricao || "Artigo")}</b>
+    ${a.cores.map((c, j) => `<label class="chk orc-e-lin"><input type="checkbox" data-pdfc="${c.id}" checked><span><b>${i + 1}.${j + 1}</b> ${esc(nomeCor(c))}</span></label>`).join("")}</div>` : "").join("") || `<div class="vazio">Sem linhas.</div>`;
+  $("#orcPdfInfo").textContent = ""; $("#btnOrcPdfOk").disabled = !L.length; $("#modalOrcPdf").showModal();
+};
+$("#orcPdfTodas").onclick = () => $("#orcPdfLista").querySelectorAll("[data-pdfc]").forEach((x) => { x.checked = true; });
+$("#orcPdfNenhuma").onclick = () => $("#orcPdfLista").querySelectorAll("[data-pdfc]").forEach((x) => { x.checked = false; });
+$("#btnFecharOrcPdf").onclick = () => $("#modalOrcPdf").close();
+$("#btnOrcPdfOk").onclick = () => {
+  const ids = new Set([...$("#orcPdfLista").querySelectorAll("[data-pdfc]:checked")].map((x) => x.dataset.pdfc));
+  if (!ids.size) { $("#orcPdfInfo").textContent = "Selecione pelo menos uma linha."; return; }
+  baixarPdfOrc(ED, ids.size === linhasOrc(ED).length ? null : ids); $("#modalOrcPdf").close();
 };
 function descarregarFicheiro(blob, nome) {
   const url = URL.createObjectURL(blob), l = document.createElement("a"); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove();

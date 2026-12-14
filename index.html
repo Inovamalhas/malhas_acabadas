@@ -550,6 +550,15 @@
   <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn primary" id="btnOrcAmoOk" disabled>Adicionar (0)</button></div>
 </dialog>
 
+<dialog id="modalOrcPdf">
+  <div class="modal-head"><h2>PDF sem preços – linhas a incluir</h2><button type="button" class="btn ghost" id="btnFecharOrcPdf">✕</button></div>
+  <p class="muted">Por defeito vão todas as linhas. Desmarque as que não quer no papel.</p>
+  <div class="car-ferramentas"><button type="button" class="btn small" id="orcPdfTodas">Selecionar todas</button><button type="button" class="btn small" id="orcPdfNenhuma">Limpar</button></div>
+  <div id="orcPdfLista"></div>
+  <p id="orcPdfInfo" class="erro"></p>
+  <div class="modal-foot"><span class="spacer"></span><button type="button" class="btn primary" id="btnOrcPdfOk">⬇ Gerar PDF</button></div>
+</dialog>
+
 <dialog id="modalImp">
   <div class="modal-head"><h2>Importar amostras (Excel / CSV)</h2><button type="button" class="btn ghost" id="btnFecharImp">✕</button></div>
   <div id="impPasso1">
