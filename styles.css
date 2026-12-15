@@ -556,3 +556,8 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
   .lin-enc.grp .g-head>span,.lin-enc.grp .g-art>span{grid-row:auto;grid-column:auto;padding:0;border:0!important}
   .lin-enc.grp .g-art{margin-top:.3rem;padding-top:.3rem;border-top:1px solid #dfe3e8}
 }
+
+/* v22: observações por cor que saem para o cliente */
+.orc-cli{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:flex-end;margin-top:.5rem;padding:.4rem .6rem;border-radius:8px;background:#eff6ff;border:2px solid #2563eb}
+.orc-cli label{display:grid;gap:.15rem;font-size:12.5px;flex:1;min-width:11rem}
+.orc-pub{font-weight:700;font-size:12.5px;color:#1d4ed8;align-self:center}

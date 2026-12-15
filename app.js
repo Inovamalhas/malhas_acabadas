@@ -1753,11 +1753,11 @@ const porPos = (a, b) => (a.posicao || 0) - (b.posicao || 0) || String(a.criado_
 const numOrc = (o) => `ORC-${new Date(o.criado_em || Date.now()).getFullYear()}/${o.seq ? String(o.seq).padStart(3, "0") : "novo"}`;
 const nomeCor = (c) => (c.tipo === "especifica" ? "Cor especial" + (c.cor_nome ? ": " + c.cor_nome : "") : NOME_TIPO[c.tipo] || c.tipo)
   + (c.estampado ? " · Estampado" + (c.estampado_ref ? " " + c.estampado_ref : "") : "");
-const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", _links: [""], _lock: [false], acab_interno: "", obs_interna: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
+const corVazia = (tipo) => ({ id: uid(), tipo, cor_nome: "", estampado: false, estampado_ref: "", estampado_link: "", _links: [""], _lock: [false], acab_interno: "", obs_interna: "", obs_cliente: "", preco_min: null, preco_max: null, preco_final: null, incluir: false, gerencia_aprovado_por: null, gerencia_aprovado_em: null });
 let orcSnap = ""; // o que, se mudar, anula as aprovações (não inclui a seleção do que se envia nem as obs. internas)
 const snapOrc = (e) => JSON.stringify([e.cliente_id, e.cliente, e.contacto, e.telefone, e.email, e.morada, e.comercial_id, e.info_cliente,
   e.artigos.map((a) => [a.referencia, a.descricao, a.tipo_malha, a.composicao, a.gramagem, a.largura_cm, a.acabamento, a.obs, a.preco_unidade,
-    a.cores.map((c) => [c.tipo, c.cor_nome, !!c.estampado, c.estampado ? c.estampado_ref : "", c.estampado ? c.estampado_link : "", c.preco_min, c.preco_max, c.preco_final, c.gerencia_aprovado_em])])].map(function f(v) { return Array.isArray(v) ? v.map(f) : String(v ?? ""); }));
+    a.cores.map((c) => [c.tipo, c.cor_nome, c.obs_cliente, !!c.estampado, c.estampado ? c.estampado_ref : "", c.estampado ? c.estampado_link : "", c.preco_min, c.preco_max, c.preco_final, c.gerencia_aprovado_em])])].map(function f(v) { return Array.isArray(v) ? v.map(f) : String(v ?? ""); }));
 const aprovadoOrc = (o) => !!o.aprov_comercial_em && incluidasOrc(o).length > 0;
 const linhasOrc = (o) => o.artigos.flatMap((a, i) => a.cores.map((c, j) => ({ a, c, i, j })));
 const regC = (c) => !!c.gerencia_aprovado_em; // linha registada pela gerência
@@ -1975,6 +1975,8 @@ const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="o
         <button type="button" class="btn small" data-lk-ver="${k}" title="Abrir a imagem noutro separador">👁 Ver</button>
         <button type="button" class="btn-lixo" data-lk-rm="${k}" title="Remover este link" aria-label="Remover link">🗑</button></div>`).join("")}
       <div class="orc-lk-b"><button type="button" class="btn small" data-lk-add>＋ Outro link</button><button type="button" class="btn small primary" data-lk-save>💾 Guardar</button></div></div></div>` : ""}
+  <div class="orc-cli"><label><span class="orc-pub" title="Sai no orçamento / PDF para o cliente">📄 Observações <small class="muted">(saem no orçamento para o cliente)</small></span>
+    <textarea data-ce="obs_cliente" rows="2" placeholder="ex.: Mínimo 300 m por cor · Prazo de entrega 3 semanas">${esc(c.obs_cliente || "")}</textarea></label></div>
   <div class="orc-int"><label><span class="orc-lock" title="Só aparece no orçamento interno (email para nós), nunca no do cliente">🔒 Observações / Acabamento <small class="muted">(só internas)</small></span>
     <textarea data-ce="obs_interna" rows="2" placeholder="só para nós">${esc(c.obs_interna || "")}</textarea></label></div>
   <div class="orc-pb">
@@ -2248,7 +2250,7 @@ async function guardarOrc({ submeter = false, silencioso = false } = {}) {
     acabamento: String(a.acabamento || "").trim() || null,     obs: String(a.obs || "").trim() || null, preco_unidade: "kg" }));
   const rowsC = ED.artigos.flatMap((a) => a.cores.map((c, j) => ({ id: c.id, artigo_id: a.id, posicao: j, tipo: c.tipo, cor_nome: c.tipo === "especifica" ? (String(c.cor_nome || "").trim() || null) : null,
     preco_min: nz(c.preco_min), preco_max: nz(c.preco_max), preco_final: nz(c.preco_final), incluir: !!c.incluir && regC(c),
-    acab_interno: null, obs_interna: String(c.obs_interna || "").trim() || null, gerencia_aprovado_por: c.gerencia_aprovado_por || null, gerencia_aprovado_em: c.gerencia_aprovado_em || null,
+    acab_interno: null, obs_interna: String(c.obs_interna || "").trim() || null, obs_cliente: String(c.obs_cliente || "").trim() || null, gerencia_aprovado_por: c.gerencia_aprovado_por || null, gerencia_aprovado_em: c.gerencia_aprovado_em || null,
     estampado: !!c.estampado, estampado_ref: c.estampado ? (String(c.estampado_ref || "").trim() || null) : null, estampado_link: c.estampado ? (String(c.estampado_link || "").trim() || null) : null })));
   const atualIdsA = new Set(rowsA.map((r) => r.id)), atualIdsC = new Set(rowsC.map((r) => r.id));
   const remA = [...ED.origArt].filter((id) => !atualIdsA.has(id)), remC = [...ED.origCor].filter((id) => !atualIdsC.has(id));
@@ -2353,7 +2355,8 @@ function pdfOrcamento(o, prov = false, soIds = null) { // prov: PDF sem preços 
     }
     const largas = [["Observações", a.obs]].filter((p) => p[1]).map(([r, v]) => { const ls = pdf.quebrar(v, CW - 2 * PADI - LBL - 6, 9.5, false); return { r, ls, h: ls.length * 12 + 3 }; });
     const hCar = (linhasPar.length || largas.length) ? 10 + linhasPar.reduce((s, l) => s + l.h, 0) + largas.reduce((s, l) => s + l.h, 0) + 6 : 0;
-    const hTotal = 26 + hCar + cs.length * 24;
+    const oc = (c) => String(c.obs_cliente || "").trim() ? pdf.quebrar(String(c.obs_cliente).trim().replace(/\s*\n\s*/g, " · "), CW - 2 * PADI - 34, 9, false) : [], hLin = (c) => 24 + (oc(c).length ? oc(c).length * 11.5 + 5 : 0);
+    const hTotal = 26 + hCar + cs.reduce((s, c) => s + hLin(c), 0);
     if (y + hTotal > lim && y > topo + 5) novaPagina();
     const y0 = y;
     pdf.rect(M, y, CW, 26, BLUE);
@@ -2368,12 +2371,14 @@ function pdfOrcamento(o, prov = false, soIds = null) { // prov: PDF sem preços 
       y += hCar;
     }
     cs.forEach((c, j) => {
-      if (j % 2 === 1) pdf.rect(M, y, CW, 24, ZEBRA);
+      const ob = oc(c), hl = hLin(c);
+      if (j % 2 === 1) pdf.rect(M, y, CW, hl, ZEBRA);
       pdf.linha(M, y, M + CW, y, LINHA, 0.5);
       pdf.texto(M + PADI, y + 16, `${i + 1}.${j + 1}`, { sz: 10, neg: true, c: BLUE });
       pdf.texto(M + PADI + 34, y + 16, nomeCor(c), { sz: 10.5, c: NAVY });
       if (prov) pdf.texto(W - M - PADI, y + 16, "Aguarda indicação de preços", { sz: 9.5, c: CINZA, dir: true }); else { const m = kgParaM(a, c.preco_final); pdf.texto(W - M - PADI, y + 16, eurTxt(c.preco_final, "kg") + (m === null ? "" : "  ·  " + mTxt(a, c.preco_final)), { sz: 10.5, neg: true, c: BLUE, dir: true }); }
-      y += 24;
+      ob.forEach((t, n) => pdf.texto(M + PADI + 34, y + 29 + n * 11.5, t, { sz: 9, c: CINZA }));
+      y += hl;
     });
     pdf.caixa(M, y0, CW, y - y0, BLUE, 0.9);
     y += 16;

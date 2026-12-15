@@ -445,3 +445,5 @@ end $$;
 alter table public.orcamentos_cores add constraint orcamentos_cores_tipo_check
   check (tipo in ('branco','cru','meio_branco','claras','medias','escuras','branco_optico','especifica'));
 notify pgrst, 'reload schema';
+-- v19: observações por cor que SAEM no orçamento para o cliente (as internas continuam em obs_interna)
+alter table public.orcamentos_cores add column if not exists obs_cliente text;
