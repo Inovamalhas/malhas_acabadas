@@ -561,3 +561,14 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 .orc-cli{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:flex-end;margin-top:.5rem;padding:.4rem .6rem;border-radius:8px;background:#eff6ff;border:2px solid #2563eb}
 .orc-cli label{display:grid;gap:.15rem;font-size:12.5px;flex:1;min-width:11rem}
 .orc-pub{font-weight:700;font-size:12.5px;color:#1d4ed8;align-self:center}
+
+/* v23: margem de lucro sempre visível junto ao preço do comercial */
+.orc-marg{padding:.2rem .6rem;border-radius:999px;background:#0e7490;color:#fff;font-size:13px;white-space:nowrap}
+.orc-ajuste.acima .orc-marg{background:#c2410c}
+@media(max-width:640px){.orc-ajuste .orc-marg{flex:1 1 100%;text-align:center}}
+
+/* v23b: margem também por cima da barra, acompanhando o cursor */
+.orc-sl{position:relative;flex:1;min-width:140px;padding-top:1.5rem}
+.orc-sl input[type=range]{width:100%;min-width:0;display:block;margin:0}
+.orc-bolha{position:absolute;top:0;transform:translateX(-50%);padding:.05rem .45rem;border-radius:6px;background:#0e7490;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none}
+.orc-ajuste.acima .orc-bolha{background:#c2410c}

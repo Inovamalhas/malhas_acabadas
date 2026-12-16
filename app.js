@@ -1939,6 +1939,14 @@ const kgParaM = (a, kg) => { // €/kg → €/m: preço/kg × (gramagem g/m² �
 };
 const mTxt = (a, kg) => { const m = kgParaM(a, kg); return m === null ? "—" : m.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €/m"; };
 const topoSlider = (c) => Math.max(Math.ceil((c.preco_max ?? c.preco_min ?? 0) * 1.2 * 20) / 20, c.preco_final ?? 0, r2((c.preco_min ?? 0) + 0.5)); // limite da barra: máx.+20 % (o campo ao lado permite ir além)
+// margem de lucro: mínimo = 10 %, máximo = 20 %; entre os dois (e acima do máximo) varia proporcionalmente
+const MARG_MIN = 10, MARG_MAX = 20;
+function margemOrc(c, v) {
+  const mn = c.preco_min, mx = c.preco_max; if (mn === null || mn === undefined || mx === null || mx === undefined || v === null || v === undefined) return null;
+  return mx > mn ? MARG_MIN + (MARG_MAX - MARG_MIN) * (v - mn) / (mx - mn) : MARG_MIN;
+}
+const margemPos = (c, v) => { const mn = c.preco_min, tp = topoSlider(c), p = tp > mn ? Math.min(1, Math.max(0, (v - mn) / (tp - mn))) : 0; return `calc(${(p * 100).toFixed(2)}% + ${((0.5 - p) * 16).toFixed(2)}px)`; };
+const margemTxt = (c, v) => { const m = margemOrc(c, v); return m === null ? "—" : "Margem " + m.toFixed(1).replace(".", ",") + " %"; };
 function ajusteHtml(a, c) {
   if (!regC(c)) return `<div class="orc-ajuste off"><span class="muted">O comercial define o preço depois de a gerência registar o mínimo e o máximo.</span></div>`;
   const min = c.preco_min, topo = topoSlider(c), v = c.preco_final ?? c.preco_max ?? min;
@@ -1946,11 +1954,11 @@ function ajusteHtml(a, c) {
   return `<div class="orc-ajuste ${acima ? "acima" : "ok"}">
     <span class="orc-rot">Comercial</span>
     <button type="button" class="btn small" data-passo="-1" aria-label="Diminuir preço">−</button>
-    <input type="range" min="${min}" max="${topo}" step="${PASSO_PRECO}" value="${v}" data-slider aria-label="Preço do comercial (barra)">
+    <div class="orc-sl"><span class="orc-bolha" style="left:${margemPos(c, v)}">${margemTxt(c, v).replace("Margem ", "")}</span><input type="range" min="${min}" max="${topo}" step="${PASSO_PRECO}" value="${v}" data-slider aria-label="Preço do comercial (barra)"></div>
     <button type="button" class="btn small" data-passo="1" aria-label="Aumentar preço">+</button>
     <label class="orc-num">Preço (€/kg) <input type="number" step="0.01" min="${min}" value="${v}" data-pf inputmode="decimal" aria-label="Preço do comercial (€/kg)"></label>
     <label class="orc-num ro">≈ €/m <input readonly tabindex="-1" data-m="preco_final" value="${esc(mTxt(a, v))}"></label>
-    <b class="orc-val">${eurTxt(v, "kg")}</b><small class="orc-aviso">${acima ? "acima do máximo" : "dentro do intervalo"}</small></div>`;
+    <b class="orc-val">${eurTxt(v, "kg")}</b><b class="orc-marg" title="Margem de lucro: mínimo = ${MARG_MIN} %, máximo = ${MARG_MAX} %">${margemTxt(c, v)}</b></div>`;
 }
 function atualizarM(row, a, c) { row.querySelectorAll("[data-m]").forEach((i) => { i.value = mTxt(a, c[i.dataset.m]); }); }
 function atualizarAjuste(row, a, c, origem) { // atualiza no local (sem recriar o slider durante o arrasto/escrita)
@@ -1959,7 +1967,7 @@ function atualizarAjuste(row, a, c, origem) { // atualiza no local (sem recriar 
   aj.classList.remove("ok", "acima"); aj.classList.add(acima ? "acima" : "ok");
   const sl = aj.querySelector("[data-slider]"), nf = aj.querySelector("[data-pf]");
   sl.min = c.preco_min; sl.max = topoSlider(c); if (origem !== "slider") sl.value = v; if (origem !== "campo") nf.value = v;
-  aj.querySelector(".orc-val").textContent = eurTxt(v, "kg"); aj.querySelector(".orc-aviso").textContent = acima ? "acima do máximo" : "dentro do intervalo";
+  aj.querySelector(".orc-val").textContent = eurTxt(v, "kg"); aj.querySelector(".orc-marg").textContent = margemTxt(c, v); { const b = aj.querySelector(".orc-bolha"); b.textContent = margemTxt(c, v).replace("Margem ", ""); b.style.left = margemPos(c, v); }
   atualizarM(row, a, c);
 }
 const linhaCorHtml = (a, c, num) => { const reg = regC(c); return `<div class="orc-cor-l ${reg ? "reg" : ""}" data-c="${c.id}">
