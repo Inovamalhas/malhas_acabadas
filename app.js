@@ -2392,7 +2392,7 @@ function pdfOrcamento(o, prov = false, soIds = null) { // prov: PDF sem preços 
     y += 16;
   });
   // informações gerais para o cliente (não específicas de um artigo)
-  const FIXAS_ORC = ["Preços válidos por 3 meses", "Preços para quantidades acima de 300 metros", "Preço de amostras corresponde ao dobro do preço de tabela."], fixasMin = FIXAS_ORC.map((t) => t.toLowerCase().replace(/\.$/, ""));
+  const FIXAS_ORC = ["Preços a confirmar aquando da encomenda", "Preços para quantidades acima de 300 metros", "Preço de amostras corresponde ao dobro do preço de tabela."], fixasMin = FIXAS_ORC.map((t) => t.toLowerCase().replace(/\.$/, ""));
   const infoC = [...FIXAS_ORC, ...String(o.info_cliente || "").split("\n").map((t) => t.trim()).filter((t) => t && !fixasMin.includes(t.toLowerCase().replace(/\.$/, "")))].join("\n"); // notas por defeito sempre; o que o comercial escrever vem a seguir
   { // a validade aparece sempre; o que o comercial escrever vem noutras linhas
     const ls = infoC.split("\n").flatMap((t) => pdf.quebrar(t || " ", CW - 2 * 14 - 5, 10, false)), h = 34 + ls.length * 13 + 8;
