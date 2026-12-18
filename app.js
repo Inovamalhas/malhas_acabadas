@@ -2666,3 +2666,49 @@ document.querySelectorAll("dialog").forEach((dlg) => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 arrancar();
+
+
+/* ---------- Análise dos cartazes mais pedidos ---------- */
+const anaNorm = (s) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase();
+function anaDados() {
+  const dias = +$("#anaPer").value, com = $("#anaCom").value, est = $("#anaEst").value, lim = dias ? Date.now() - dias * 864e5 : 0;
+  const porId = new Map(amostras.map((x) => [x.id, x])), porRef = new Map(amostras.map((x) => [anaNorm(x.referencia), x]));
+  const ps = pedidos.filter((p) => (!lim || new Date(p.criado_em).getTime() >= lim) && passaCom(com, p.comercial_id) && (!est || p.estado === est));
+  const art = new Map(), estr = new Map(), comp = new Map(), mes = new Map(), clis = new Set();
+  const soma = (m, k, rot, p, n, met, extra) => { let o = m.get(k); if (!o) { o = { k, rot, cartazes: 0, metros: 0, ped: new Set(), cli: new Set(), ultimo: "", ...extra }; m.set(k, o); } o.cartazes += n; o.metros += met; o.ped.add(p.id); o.cli.add(p.cliente); if (p.criado_em > o.ultimo) o.ultimo = p.criado_em; };
+  let nCart = 0, nMet = 0;
+  ps.forEach((p) => {
+    clis.add(p.cliente);
+    const m = (p.criado_em || "").slice(0, 7); if (m) mes.set(m, (mes.get(m) || 0) + totalCartazes(p));
+    (p.cartazes_itens || []).forEach((i) => {
+      const am = porId.get(i.amostra_id) || porRef.get(anaNorm(i.referencia)), n = Number(i.cartazes) || 1, met = Number(i.metros) || 0;
+      const estrut = anaNorm(am && am.ligamento) || "SEM ESTRUTURA", cp = anaNorm(i.composicao || (am && am.composicao)) || "SEM COMPOSIÇÃO";
+      nCart += n; nMet += met;
+      soma(art, anaNorm(i.referencia), i.referencia, p, n, met, { descricao: i.descricao || (am && am.descricao) || "", estrutura: estrut, composicao: cp });
+      soma(estr, estrut, estrut, p, n, met); soma(comp, cp, cp, p, n, met);
+    });
+  });
+  return { ps, art, estr, comp, mes, nCart, nMet, nCli: clis.size };
+}
+function anaBarras(m, met, titulo, topo = 10) {
+  const val = (o) => (met === "pedidos" ? o.ped.size : o.cartazes), l = [...m.values()].sort((x, y) => val(y) - val(x) || y.cartazes - x.cartazes).slice(0, topo), mx = Math.max(1, ...l.map(val)), tot = [...m.values()].reduce((s, o) => s + val(o), 0) || 1;
+  return `<section class="ana-card"><h3>${titulo}</h3>${l.length ? l.map((o, k) => `<div class="ana-b"><span class="ana-n">${k + 1}</span><span class="ana-r" title="${esc(o.rot)}">${esc(o.rot)}</span><span class="ana-t"><i style="width:${(100 * val(o) / mx).toFixed(1)}%"></i></span><b>${val(o)}</b><small>${(100 * val(o) / tot).toFixed(0)} %</small></div>`).join("") : `<p class="muted">Sem dados.</p>`}</section>`;
+}
+function desenharAnaCar() {
+  const d = anaDados(), met = $("#anaMet").value, q = ($("#anaPesq") ? $("#anaPesq").value : "").trim().toLowerCase();
+  const val = (o) => (met === "pedidos" ? o.ped.size : o.cartazes);
+  const meses = [...d.mes.entries()].sort().slice(-12), mxM = Math.max(1, ...meses.map((x) => x[1]));
+  const linhas = [...d.art.values()].sort((x, y) => val(y) - val(x) || y.cartazes - x.cartazes).filter((o) => !q || [o.rot, o.descricao, o.estrutura, o.composicao].join(" ").toLowerCase().includes(q));
+  $("#anaCorpo").innerHTML = `<div class="ana-kpis">
+      <div><b>${d.ps.length}</b><span>pedidos</span></div><div><b>${d.nCart}</b><span>cartazes</span></div><div><b>${d.art.size}</b><span>artigos / códigos</span></div>
+      <div><b>${d.estr.size}</b><span>estruturas</span></div><div><b>${d.comp.size}</b><span>composições</span></div><div><b>${d.nCli}</b><span>clientes</span></div></div>
+    ${d.ps.length ? `<div class="ana-grid">${anaBarras(d.art, met, "Códigos mais pedidos")}${anaBarras(d.estr, met, "Estruturas mais pedidas")}${anaBarras(d.comp, met, "Composições mais pedidas")}
+      <section class="ana-card"><h3>Cartazes por mês</h3><div class="ana-meses">${meses.map(([m, n]) => `<div title="${m}: ${n}"><b>${n}</b><i style="height:${(100 * n / mxM).toFixed(0)}%"></i><small>${m.slice(5)}/${m.slice(2, 4)}</small></div>`).join("")}</div></section></div>
+    <section class="ana-card"><div class="ana-th"><h3>Detalhe por código</h3><input type="search" id="anaPesq" placeholder="Filtrar código, artigo, estrutura, composição…" value="${esc(q)}"></div>
+      <div class="ana-tabw"><table class="ana-tab"><thead><tr><th>#</th><th>Código</th><th>Artigo</th><th>Estrutura</th><th>Composição</th><th>Pedidos</th><th>Cartazes</th><th>Clientes</th><th>Último</th></tr></thead><tbody>
+      ${linhas.map((o, k) => `<tr><td>${k + 1}</td><td><b>${esc(o.rot)}</b></td><td>${esc(o.descricao || "—")}</td><td>${esc(o.estrutura)}</td><td>${esc(o.composicao)}</td><td>${o.ped.size}</td><td><b>${o.cartazes}</b></td><td>${o.cli.size}</td><td>${fmtData((o.ultimo || "").slice(0, 10))}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Nenhum resultado.</td></tr>`}</tbody></table></div></section>` : `<div class="vazio">Sem pedidos de cartazes neste período / filtro.</div>`}`;
+  const pq = $("#anaPesq"); if (pq) pq.oninput = () => { const pos = pq.selectionStart; desenharAnaCar(); const n = $("#anaPesq"); n.focus(); n.setSelectionRange(pos, pos); };
+}
+$("#btnAnaCar").onclick = () => { opcoesFiltroCom($("#anaCom"), new Set(pedidos.map((p) => p.comercial_id).filter(Boolean))); desenharAnaCar(); $("#modalAnaCar").showModal(); };
+$("#btnFecharAnaCar").onclick = () => $("#modalAnaCar").close();
+["anaPer", "anaCom", "anaEst", "anaMet"].forEach((i) => { $("#" + i).onchange = desenharAnaCar; });

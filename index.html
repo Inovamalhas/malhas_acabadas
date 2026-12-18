@@ -90,6 +90,7 @@
       <select id="filtroComCar" title="Filtrar por comercial"><option value="">Todos os comerciais</option></select>
       <button id="btnClientes2" class="btn small" title="Lista de clientes">👥 Clientes</button>
       <button id="btnComerciais2" class="btn small" title="Lista de comerciais">💼 Comerciais</button>
+      <button id="btnAnaCar" class="btn small" title="Análise dos cartazes mais pedidos">📊 Análise</button>
     </div>
     <main id="listaCar" class="lista"></main>
   </div>
@@ -594,6 +595,20 @@
   </div>
   <div id="listaCli" class="sel-lista"></div>
 </dialog>
+<dialog id="modalAnaCar" class="ana-dlg">
+  <div class="modal-head">
+    <h2>📊 Análise de cartazes</h2>
+    <button type="button" class="btn ghost" id="btnFecharAnaCar">✕</button>
+  </div>
+  <div class="ana-filtros">
+    <label>Período <select id="anaPer"><option value="0">Todo o histórico</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 3 meses</option><option value="180">Últimos 6 meses</option><option value="365">Últimos 12 meses</option></select></label>
+    <label>Comercial <select id="anaCom"><option value="">Todos</option></select></label>
+    <label>Pedidos <select id="anaEst"><option value="">Todos</option><option value="enviado">Só enviados</option></select></label>
+    <label>Ordenar por <select id="anaMet"><option value="cartazes">N.º de cartazes</option><option value="pedidos">N.º de pedidos</option></select></label>
+  </div>
+  <div id="anaCorpo"></div>
+</dialog>
+
 <dialog id="modalComerciais">
   <div class="modal-head">
     <h2>💼 Comerciais</h2>

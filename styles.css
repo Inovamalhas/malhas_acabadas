@@ -572,3 +572,27 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 .orc-sl input[type=range]{width:100%;min-width:0;display:block;margin:0}
 .orc-bolha{position:absolute;top:0;transform:translateX(-50%);padding:.05rem .45rem;border-radius:6px;background:#0e7490;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none}
 .orc-ajuste.acima .orc-bolha{background:#c2410c}
+
+/* v24: análise de cartazes */
+.ana-dlg{width:min(1100px,97vw)}
+.ana-filtros{display:flex;flex-wrap:wrap;gap:.6rem 1rem;margin:.6rem 0;align-items:end}
+.ana-filtros label{display:grid;gap:.15rem;font-size:12.5px;font-weight:600}
+.ana-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.6rem;margin:.4rem 0 .8rem}
+.ana-kpis div{background:#103e62;color:#fff;border-radius:10px;padding:.55rem .8rem;display:grid}
+.ana-kpis b{font-size:1.6rem;line-height:1.1}.ana-kpis span{font-size:12px;opacity:.85}
+.ana-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:.8rem;margin-bottom:.8rem}
+.ana-card{border:1px solid #d1d5db;border-radius:10px;padding:.6rem .8rem;background:#fff}
+.ana-card h3{margin:.1rem 0 .5rem;font-size:15px;color:#103e62}
+.ana-b{display:grid;grid-template-columns:1.3rem minmax(5rem,1.1fr) 1.4fr 2rem 2.6rem;gap:.4rem;align-items:center;font-size:12.5px;padding:.15rem 0}
+.ana-n{color:#6b7280;text-align:right}.ana-r{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ana-t{height:.8rem;background:#e5e7eb;border-radius:99px;overflow:hidden}.ana-t i{display:block;height:100%;background:linear-gradient(90deg,#0891b2,#103e62);border-radius:99px}
+.ana-b b{text-align:right}.ana-b small{color:#6b7280;text-align:right}
+.ana-meses{display:flex;gap:.3rem;align-items:flex-end;height:9rem;padding-top:.3rem}
+.ana-meses div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:.15rem;font-size:11px}
+.ana-meses i{display:block;width:100%;background:#0891b2;border-radius:4px 4px 0 0;min-height:2px}.ana-meses small{color:#6b7280}
+.ana-th{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem}.ana-th input{min-width:15rem;flex:1;max-width:26rem}
+.ana-tabw{overflow-x:auto;max-height:22rem;overflow-y:auto}
+.ana-tab{width:100%;border-collapse:collapse;font-size:13px}
+.ana-tab th{position:sticky;top:0;background:#f3f4f6;text-align:left;padding:.35rem .5rem;white-space:nowrap}
+.ana-tab td{padding:.3rem .5rem;border-top:1px solid #e5e7eb}
+.ana-tab tr:nth-child(even) td{background:#f9fafb}
