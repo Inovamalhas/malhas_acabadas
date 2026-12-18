@@ -2668,51 +2668,114 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 arrancar();
 
 
-/* ---------- Análise dos cartazes mais pedidos ---------- */
+/* ---------- Análise dos cartazes: dinâmica por código, cliente, estrutura e composição (com listas ao clicar) ---------- */
 const anaNorm = (s) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase();
-function anaDados() {
-  const dias = +$("#anaPer").value, com = $("#anaCom").value, est = $("#anaEst").value, lim = dias ? Date.now() - dias * 864e5 : 0;
-  const porId = new Map(amostras.map((x) => [x.id, x])), porRef = new Map(amostras.map((x) => [anaNorm(x.referencia), x]));
-  const ps = pedidos.filter((p) => (!lim || new Date(p.criado_em).getTime() >= lim) && passaCom(com, p.comercial_id) && (!est || p.estado === est));
-  const art = new Map(), estr = new Map(), comp = new Map(), mes = new Map(), clis = new Set();
-  const soma = (m, k, rot, p, n, met, extra) => { let o = m.get(k); if (!o) { o = { k, rot, cartazes: 0, metros: 0, ped: new Set(), cli: new Set(), ultimo: "", ...extra }; m.set(k, o); } o.cartazes += n; o.metros += met; o.ped.add(p.id); o.cli.add(p.cliente); if (p.criado_em > o.ultimo) o.ultimo = p.criado_em; };
-  let nCart = 0, nMet = 0;
-  ps.forEach((p) => {
-    clis.add(p.cliente);
-    const m = (p.criado_em || "").slice(0, 7); if (m) mes.set(m, (mes.get(m) || 0) + totalCartazes(p));
+const ana = { tab: "resumo", f: {}, abertos: new Set(), ord: {} };
+const ANA_ROT = { codigo: "Código", estrutura: "Estrutura", composicao: "Composição", cliente: "Cliente" };
+const anaDia = (s) => (s ? new Date(s).toLocaleDateString("pt-PT") : "—");
+const anaHa = (s) => (s ? Math.max(0, Math.floor((Date.now() - new Date(s).getTime()) / 864e5)) : null);
+function anaLinhas() { // um registo por artigo de cada pedido, já com os filtros gerais (período, comercial, estado, pesquisa)
+  const dias = +$("#anaPer").value, com = $("#anaCom").value, est = $("#anaEst").value, q = $("#anaPesq").value.trim().toLowerCase(), lim = dias ? Date.now() - dias * 864e5 : 0;
+  const porId = new Map(amostras.map((x) => [x.id, x])), porRef = new Map(amostras.map((x) => [anaNorm(x.referencia), x])), r = [];
+  pedidos.forEach((p) => {
+    if ((lim && new Date(p.criado_em).getTime() < lim) || !passaCom(com, p.comercial_id) || (est === "env" && p.estado !== "enviado") || (est === "conf" && p.estado === "rascunho")) return;
+    const cn = (p.comercial_id && comNome(p.comercial_id)) || p.comercial || "—";
     (p.cartazes_itens || []).forEach((i) => {
-      const am = porId.get(i.amostra_id) || porRef.get(anaNorm(i.referencia)), n = Number(i.cartazes) || 1, met = Number(i.metros) || 0;
-      const estrut = anaNorm(am && am.ligamento) || "SEM ESTRUTURA", cp = anaNorm(i.composicao || (am && am.composicao)) || "SEM COMPOSIÇÃO";
-      nCart += n; nMet += met;
-      soma(art, anaNorm(i.referencia), i.referencia, p, n, met, { descricao: i.descricao || (am && am.descricao) || "", estrutura: estrut, composicao: cp });
-      soma(estr, estrut, estrut, p, n, met); soma(comp, cp, cp, p, n, met);
+      const am = porId.get(i.amostra_id) || porRef.get(anaNorm(i.referencia));
+      const l = { p, ref: i.referencia, refK: anaNorm(i.referencia), desc: i.descricao || (am && am.descricao) || "", estrut: anaNorm(am && am.ligamento) || "SEM ESTRUTURA", comp: anaNorm(i.composicao || (am && am.composicao)) || "SEM COMPOSIÇÃO", cli: p.cliente, cliK: anaNorm(p.cliente), com: cn, n: Number(i.cartazes) || 1, met: Number(i.metros) || 0, data: p.criado_em };
+      if (!q || [l.ref, l.desc, l.estrut, l.comp, l.cli, l.com].join(" ").toLowerCase().includes(q)) r.push(l);
     });
   });
-  return { ps, art, estr, comp, mes, nCart, nMet, nCli: clis.size };
+  return r;
 }
-function anaBarras(m, met, titulo, topo = 10) {
-  const val = (o) => (met === "pedidos" ? o.ped.size : o.cartazes), l = [...m.values()].sort((x, y) => val(y) - val(x) || y.cartazes - x.cartazes).slice(0, topo), mx = Math.max(1, ...l.map(val)), tot = [...m.values()].reduce((s, o) => s + val(o), 0) || 1;
-  return `<section class="ana-card"><h3>${titulo}</h3>${l.length ? l.map((o, k) => `<div class="ana-b"><span class="ana-n">${k + 1}</span><span class="ana-r" title="${esc(o.rot)}">${esc(o.rot)}</span><span class="ana-t"><i style="width:${(100 * val(o) / mx).toFixed(1)}%"></i></span><b>${val(o)}</b><small>${(100 * val(o) / tot).toFixed(0)} %</small></div>`).join("") : `<p class="muted">Sem dados.</p>`}</section>`;
+function anaAgrega(linhas, chave, rot) {
+  const m = new Map();
+  linhas.forEach((l) => {
+    const k = chave(l); let o = m.get(k); if (!o) { o = { k, rot: rot(l), desc: l.desc, estrut: l.estrut, comp: l.comp, com: l.com, cartazes: 0, metros: 0, ped: new Set(), clis: new Map(), cods: new Map(), datas: new Map(), ultimo: "" }; m.set(k, o); }
+    o.cartazes += l.n; o.metros += l.met; o.ped.add(l.p.id); o.datas.set(l.p.id, l.data); if (l.data > o.ultimo) o.ultimo = l.data;
+    const sub = (mm, kk, rr, extra) => { let s = mm.get(kk); if (!s) { s = { k: kk, rot: rr, cartazes: 0, ped: new Set(), ultimo: "", ...extra }; mm.set(kk, s); } s.cartazes += l.n; s.ped.add(l.p.id); if (l.data > s.ultimo) s.ultimo = l.data; };
+    sub(o.clis, l.cliK, l.cli, { com: l.com }); sub(o.cods, l.refK, l.ref, { desc: l.desc, estrut: l.estrut, comp: l.comp });
+  });
+  return m;
+}
+function anaDados() {
+  const base = anaLinhas(), f = ana.f;
+  const linhas = base.filter((l) => (!f.codigo || l.refK === f.codigo) && (!f.estrutura || l.estrut === f.estrutura) && (!f.composicao || l.comp === f.composicao) && (!f.cliente || l.cliK === f.cliente));
+  const mes = new Map(); linhas.forEach((l) => { const m = (l.data || "").slice(0, 7); if (m) mes.set(m, (mes.get(m) || 0) + l.n); });
+  const ped = new Map(); linhas.forEach((l) => { let o = ped.get(l.p.id); if (!o) { o = { p: l.p, n: 0, refs: [], com: l.com }; ped.set(l.p.id, o); } o.n += l.n; if (!o.refs.includes(l.ref)) o.refs.push(l.ref); });
+  return { base, linhas, art: anaAgrega(linhas, (l) => l.refK, (l) => l.ref), estr: anaAgrega(linhas, (l) => l.estrut, (l) => l.estrut), comp: anaAgrega(linhas, (l) => l.comp, (l) => l.comp),
+    cli: anaAgrega(linhas, (l) => l.cliK, (l) => l.cli), artBase: anaAgrega(base, (l) => l.refK, (l) => l.ref), mes, ped, nCart: linhas.reduce((s, l) => s + l.n, 0) };
+}
+const anaMet = () => $("#anaMet").value;
+const anaVal = (o) => (anaMet() === "pedidos" ? o.ped.size : o.cartazes);
+function anaOrdena(lista, tab, cols) { const o = ana.ord[tab], c = o && cols[o.k]; return [...lista].sort(c ? (x, y) => { const a = c(x), b = c(y); return (typeof a === "string" ? a.localeCompare(b, "pt") : a - b) * o.d; } : (x, y) => anaVal(y) - anaVal(x) || y.cartazes - x.cartazes); }
+const anaTh = (tab, k, t) => { const o = ana.ord[tab]; return `<th class="ana-s" data-sort="${tab}|${k}">${t}${o && o.k === k ? (o.d > 0 ? " ▲" : " ▼") : ""}</th>`; };
+function anaBarras(m, titulo, filtro, topo = 8) {
+  const l = [...m.values()].sort((x, y) => anaVal(y) - anaVal(x) || y.cartazes - x.cartazes).slice(0, topo), mx = Math.max(1, ...l.map(anaVal)), tot = [...m.values()].reduce((s, o) => s + anaVal(o), 0) || 1;
+  return `<section class="ana-card"><h3>${titulo} <small class="muted">(clique para ver o detalhe)</small></h3>${l.length ? l.map((o, k) => `<div class="ana-b" data-f="${filtro}" data-v="${esc(o.k)}" title="${esc(o.rot)}"><span class="ana-n">${k + 1}</span><span class="ana-r">${esc(o.rot)}</span><span class="ana-t"><i style="width:${(100 * anaVal(o) / mx).toFixed(1)}%"></i></span><b>${anaVal(o)}</b><small>${(100 * anaVal(o) / tot).toFixed(0)} %</small></div>`).join("") : `<p class="muted">Sem dados.</p>`}</section>`;
+}
+const anaBtn = (f, v, t) => `<a href="#" class="ana-lk" data-f="${f}" data-v="${esc(v)}">${esc(t)}</a>`;
+function anaSubClientes(o) {
+  return `<table class="ana-tab ana-in"><thead><tr><th>Cliente</th><th>Comercial</th><th>Pedidos</th><th>Cartazes</th><th>Último</th></tr></thead><tbody>${[...o.clis.values()].sort((a, b) => b.cartazes - a.cartazes).map((c) => `<tr><td>${anaBtn("cliente", c.k, c.rot)}</td><td>${esc(c.com)}</td><td>${c.ped.size}</td><td><b>${c.cartazes}</b></td><td>${anaDia(c.ultimo)}</td></tr>`).join("")}</tbody></table>`;
+}
+function anaSubCliente(o, d) {
+  const cods = [...o.cods.values()].sort((a, b) => b.cartazes - a.cartazes), meus = new Set(o.cods.keys());
+  const sug = [...d.artBase.values()].filter((a) => !meus.has(a.k) && !(a.clis.size === 1 && a.clis.has(o.k))).sort((a, b) => b.clis.size - a.clis.size || b.cartazes - a.cartazes).slice(0, 6);
+  return `<table class="ana-tab ana-in"><thead><tr><th>Código</th><th>Artigo</th><th>Estrutura</th><th>Composição</th><th>Pedidos</th><th>Cartazes</th><th>Último</th></tr></thead><tbody>${cods.map((c) => `<tr><td>${anaBtn("codigo", c.k, c.rot)}</td><td>${esc(c.desc || "—")}</td><td>${esc(c.estrut)}</td><td>${esc(c.comp)}</td><td>${c.ped.size}</td><td><b>${c.cartazes}</b></td><td>${anaDia(c.ultimo)}</td></tr>`).join("")}</tbody></table>
+    ${sug.length ? `<div class="ana-sug"><b>💡 Ainda não pediu, mas é pedido por outros clientes:</b> ${sug.map((a) => `<span>${anaBtn("codigo", a.k, a.rot)} <small>(${a.clis.size} cliente${a.clis.size > 1 ? "s" : ""})</small></span>`).join("")}</div>` : ""}`;
+}
+function anaTabCodigos(d) {
+  const C = { rot: (o) => o.rot, desc: (o) => o.desc, estrut: (o) => o.estrut, comp: (o) => o.comp, ped: (o) => o.ped.size, car: (o) => o.cartazes, cli: (o) => o.clis.size, ult: (o) => o.ultimo };
+  const l = anaOrdena(d.art.values(), "cod", C);
+  return `<div class="ana-tabw"><table class="ana-tab"><thead><tr><th>#</th>${anaTh("cod", "rot", "Código")}${anaTh("cod", "desc", "Artigo")}${anaTh("cod", "estrut", "Estrutura")}${anaTh("cod", "comp", "Composição")}${anaTh("cod", "ped", "Pedidos")}${anaTh("cod", "car", "Cartazes")}${anaTh("cod", "cli", "Clientes")}<th>Quem pediu</th>${anaTh("cod", "ult", "Último")}</tr></thead><tbody>
+    ${l.map((o, k) => { const key = "c:" + o.k, ab = ana.abertos.has(key), cl = [...o.clis.values()].sort((a, b) => b.cartazes - a.cartazes);
+      return `<tr class="ana-lin" data-x="${esc(key)}"><td>${ab ? "▾" : "▸"} ${k + 1}</td><td><b>${esc(o.rot)}</b></td><td>${esc(o.desc || "—")}</td><td>${esc(o.estrut)}</td><td>${esc(o.comp)}</td><td>${o.ped.size}</td><td><b>${o.cartazes}</b></td><td>${o.clis.size}</td><td class="ana-quem">${esc(cl.slice(0, 3).map((c) => c.rot).join(", "))}${cl.length > 3 ? " +" + (cl.length - 3) : ""}</td><td>${anaDia(o.ultimo)}</td></tr>${ab ? `<tr class="ana-sub"><td colspan="10">${anaSubClientes(o)}</td></tr>` : ""}`; }).join("") || `<tr><td colspan="10" class="muted">Nenhum resultado.</td></tr>`}</tbody></table></div><p class="muted ana-dica">Clique numa linha para ver os clientes que pediram esse código.</p>`;
+}
+function anaTabClientes(d) {
+  const media = (o) => { const t = [...o.datas.values()].map((x) => new Date(x).getTime()).sort(); return t.length > 1 ? Math.round((t[t.length - 1] - t[0]) / 864e5 / (t.length - 1)) : null; };
+  const C = { rot: (o) => o.rot, com: (o) => o.com, ped: (o) => o.ped.size, car: (o) => o.cartazes, cod: (o) => o.cods.size, ult: (o) => o.ultimo, med: (o) => media(o) ?? 99999 };
+  const l = anaOrdena(d.cli.values(), "cli", C);
+  return `<div class="ana-tabw"><table class="ana-tab"><thead><tr><th>#</th>${anaTh("cli", "rot", "Cliente")}${anaTh("cli", "com", "Comercial")}${anaTh("cli", "ped", "Pedidos")}${anaTh("cli", "car", "Cartazes")}${anaTh("cli", "cod", "Códigos diferentes")}${anaTh("cli", "ult", "Último pedido")}<th>Há</th>${anaTh("cli", "med", "Cadência")}</tr></thead><tbody>
+    ${l.map((o, k) => { const key = "k:" + o.k, ab = ana.abertos.has(key), h = anaHa(o.ultimo), m = media(o), cor = h <= 30 ? "ok" : h <= 90 ? "med" : "mau";
+      return `<tr class="ana-lin" data-x="${esc(key)}"><td>${ab ? "▾" : "▸"} ${k + 1}</td><td><b>${esc(o.rot)}</b></td><td>${esc(o.com)}</td><td>${o.ped.size}</td><td><b>${o.cartazes}</b></td><td>${o.cods.size}</td><td>${anaDia(o.ultimo)}</td><td><span class="ana-pill ${cor}">${h} d</span></td><td>${m === null ? "—" : "a cada ~" + m + " d"}</td></tr>${ab ? `<tr class="ana-sub"><td colspan="9">${anaSubCliente(o, d)}</td></tr>` : ""}`; }).join("") || `<tr><td colspan="9" class="muted">Nenhum resultado.</td></tr>`}</tbody></table></div><p class="muted ana-dica">Clique num cliente para ver os códigos que pediu e sugestões de códigos que ainda não pediu. Verde: pedido nos últimos 30 dias · amarelo: até 90 dias · vermelho: há mais de 90 dias.</p>`;
+}
+function anaTabPedidos(d) {
+  const l = [...d.ped.values()].sort((a, b) => (b.p.criado_em > a.p.criado_em ? 1 : -1)).slice(0, 300);
+  return `<div class="ana-tabw"><table class="ana-tab"><thead><tr><th>Data</th><th>Cliente</th><th>Comercial</th><th>Estado</th><th>Cartazes</th><th>Códigos</th></tr></thead><tbody>${l.map((o) => `<tr class="ana-lin" data-ped="${o.p.id}"><td>${anaDia(o.p.criado_em)}</td><td><b>${esc(o.p.cliente)}</b></td><td>${esc(o.com)}</td><td>${esc(ESTADOS_CAR[o.p.estado] || o.p.estado)}</td><td><b>${o.n}</b></td><td>${esc(o.refs.join(", "))}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nenhum resultado.</td></tr>`}</tbody></table></div><p class="muted ana-dica">Clique num pedido para o abrir.</p>`;
+}
+function anaTabResumo(d) {
+  const meses = [...d.mes.entries()].sort().slice(-12), mxM = Math.max(1, ...meses.map((x) => x[1]));
+  const arref = [...d.cli.values()].filter((o) => anaHa(o.ultimo) > 60).sort((a, b) => b.cartazes - a.cartazes).slice(0, 8);
+  return `<div class="ana-grid">${anaBarras(d.art, "Códigos mais pedidos", "codigo")}${anaBarras(d.cli, "Clientes que mais pedem", "cliente")}${anaBarras(d.estr, "Estruturas mais pedidas", "estrutura")}${anaBarras(d.comp, "Composições mais pedidas", "composicao")}
+    <section class="ana-card"><h3>Cartazes por mês</h3><div class="ana-meses">${meses.map(([m, n]) => `<div title="${m}: ${n}"><b>${n}</b><i style="height:${(100 * n / mxM).toFixed(0)}%"></i><small>${m.slice(5)}/${m.slice(2, 4)}</small></div>`).join("") || '<p class="muted">Sem dados.</p>'}</div></section>
+    <section class="ana-card"><h3>⏰ Clientes sem pedir há mais de 60 dias <small class="muted">(oportunidade de contacto)</small></h3>${arref.length ? arref.map((o) => `<div class="ana-ar" data-f="cliente" data-v="${esc(o.k)}"><span>${esc(o.rot)} <small class="muted">· ${esc(o.com)}</small></span><span class="ana-pill ${anaHa(o.ultimo) > 90 ? "mau" : "med"}">há ${anaHa(o.ultimo)} d</span><b>${o.cartazes}</b></div>`).join("") : '<p class="muted">Todos os clientes pediram recentemente.</p>'}</section></div>`;
 }
 function desenharAnaCar() {
-  const d = anaDados(), met = $("#anaMet").value, q = ($("#anaPesq") ? $("#anaPesq").value : "").trim().toLowerCase();
-  const val = (o) => (met === "pedidos" ? o.ped.size : o.cartazes);
-  const meses = [...d.mes.entries()].sort().slice(-12), mxM = Math.max(1, ...meses.map((x) => x[1]));
-  const linhas = [...d.art.values()].sort((x, y) => val(y) - val(x) || y.cartazes - x.cartazes).filter((o) => !q || [o.rot, o.descricao, o.estrutura, o.composicao].join(" ").toLowerCase().includes(q));
-  $("#anaCorpo").innerHTML = `<div class="ana-kpis">
-      <div><b>${d.ps.length}</b><span>pedidos</span></div><div><b>${d.nCart}</b><span>cartazes</span></div><div><b>${d.art.size}</b><span>artigos / códigos</span></div>
-      <div><b>${d.estr.size}</b><span>estruturas</span></div><div><b>${d.comp.size}</b><span>composições</span></div><div><b>${d.nCli}</b><span>clientes</span></div></div>
-    ${d.ps.length ? `<div class="ana-grid">${anaBarras(d.art, met, "Códigos mais pedidos")}${anaBarras(d.estr, met, "Estruturas mais pedidas")}${anaBarras(d.comp, met, "Composições mais pedidas")}
-      <section class="ana-card"><h3>Cartazes por mês</h3><div class="ana-meses">${meses.map(([m, n]) => `<div title="${m}: ${n}"><b>${n}</b><i style="height:${(100 * n / mxM).toFixed(0)}%"></i><small>${m.slice(5)}/${m.slice(2, 4)}</small></div>`).join("")}</div></section></div>
-    <section class="ana-card"><div class="ana-th"><h3>Detalhe por código</h3><input type="search" id="anaPesq" placeholder="Filtrar código, artigo, estrutura, composição…" value="${esc(q)}"></div>
-      <div class="ana-tabw"><table class="ana-tab"><thead><tr><th>#</th><th>Código</th><th>Artigo</th><th>Estrutura</th><th>Composição</th><th>Pedidos</th><th>Cartazes</th><th>Clientes</th><th>Último</th></tr></thead><tbody>
-      ${linhas.map((o, k) => `<tr><td>${k + 1}</td><td><b>${esc(o.rot)}</b></td><td>${esc(o.descricao || "—")}</td><td>${esc(o.estrutura)}</td><td>${esc(o.composicao)}</td><td>${o.ped.size}</td><td><b>${o.cartazes}</b></td><td>${o.cli.size}</td><td>${fmtData((o.ultimo || "").slice(0, 10))}</td></tr>`).join("") || `<tr><td colspan="9" class="muted">Nenhum resultado.</td></tr>`}</tbody></table></div></section>` : `<div class="vazio">Sem pedidos de cartazes neste período / filtro.</div>`}`;
-  const pq = $("#anaPesq"); if (pq) pq.oninput = () => { const pos = pq.selectionStart; desenharAnaCar(); const n = $("#anaPesq"); n.focus(); n.setSelectionRange(pos, pos); };
+  const d = anaDados(), fs = Object.entries(ana.f).filter(([, v]) => v);
+  const nome = (f, v) => { const m = { codigo: d.artBase, estrutura: null, composicao: null, cliente: null }; if (f === "codigo") { const o = d.artBase.get(v); return o ? o.rot : v; } if (f === "cliente") { const l = d.base.find((x) => x.cliK === v); return l ? l.cli : v; } return v; };
+  const TABS = [["resumo", "📈 Resumo"], ["codigos", "🏷 Códigos"], ["clientes", "👥 Clientes"], ["pedidos", "📋 Pedidos"]];
+  const kp = (n, t, f) => `<div><b>${n}</b><span>${t}</span></div>`;
+  $("#anaCorpo").innerHTML = `${fs.length ? `<div class="ana-chips"><span class="muted">Filtrado por:</span>${fs.map(([f, v]) => `<span class="ana-chip">${ANA_ROT[f]}: <b>${esc(nome(f, v))}</b> <button type="button" data-rm="${f}" aria-label="Remover filtro">✕</button></span>`).join("")}<button type="button" class="btn small" data-limpar="1">Limpar filtros</button></div>` : ""}
+    <div class="ana-kpis">${kp(d.ped.size, "pedidos")}${kp(d.nCart, "cartazes")}${kp(d.art.size, "códigos")}${kp(d.cli.size, "clientes")}${kp(d.estr.size, "estruturas")}${kp(d.comp.size, "composições")}</div>
+    <div class="ana-tabs">${TABS.map(([k, t]) => `<button type="button" class="${ana.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
+    ${!d.linhas.length ? `<div class="vazio">Sem pedidos de cartazes neste período / filtro.</div>` : ana.tab === "codigos" ? anaTabCodigos(d) : ana.tab === "clientes" ? anaTabClientes(d) : ana.tab === "pedidos" ? anaTabPedidos(d) : anaTabResumo(d)}`;
 }
 $("#btnAnaCar").onclick = () => { opcoesFiltroCom($("#anaCom"), new Set(pedidos.map((p) => p.comercial_id).filter(Boolean))); desenharAnaCar(); $("#modalAnaCar").showModal(); };
 $("#btnFecharAnaCar").onclick = () => $("#modalAnaCar").close();
 ["anaPer", "anaCom", "anaEst", "anaMet"].forEach((i) => { $("#" + i).onchange = desenharAnaCar; });
-
+$("#anaPesq").oninput = desenharAnaCar;
+$("#anaCorpo").addEventListener("click", (ev) => {
+  const t = ev.target; let el;
+  if ((el = t.closest("[data-rm]"))) { delete ana.f[el.dataset.rm]; }
+  else if (t.closest("[data-limpar]")) { ana.f = {}; }
+  else if ((el = t.closest("[data-tab]"))) { ana.tab = el.dataset.tab; }
+  else if ((el = t.closest("[data-sort]"))) { const [tb, k] = el.dataset.sort.split("|"), o = ana.ord[tb]; ana.ord[tb] = o && o.k === k ? { k, d: -o.d } : { k, d: ["rot", "desc", "estrut", "comp", "com"].includes(k) ? 1 : -1 }; }
+  else if ((el = t.closest("[data-f]"))) { ev.preventDefault(); const f = el.dataset.f, v = el.dataset.v; ana.f[f] = ana.f[f] === v ? "" : v; if (ana.f[f]) ana.tab = f === "codigo" ? "clientes" : "codigos"; }
+  else if ((el = t.closest("[data-ped]"))) { const p = pedidos.find((x) => x.id === el.dataset.ped); if (p) { $("#modalAnaCar").close(); abrirCar(p); } return; }
+  else if ((el = t.closest("[data-x]"))) { const k = el.dataset.x; ana.abertos.has(k) ? ana.abertos.delete(k) : ana.abertos.add(k); }
+  else return;
+  desenharAnaCar();
+});
 
 /* ---------- Exportar a análise para Excel (.xlsx gerado no próprio browser, sem bibliotecas externas) ---------- */
 const crcTab = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -2748,14 +2811,17 @@ function xlsxBlob(folhas) { // folhas: [{nome, linhas, larg}]
     ...folhas.map((f, i) => ({ nome: `xl/worksheets/sheet${i + 1}.xml`, txt: folhaXml(f.linhas, f.larg) }))]);
 }
 $("#btnAnaXlsx").onclick = () => {
-  const d = anaDados(), met = $("#anaMet").value, val = (o) => (met === "pedidos" ? o.ped.size : o.cartazes), ord = (m) => [...m.values()].sort((x, y) => val(y) - val(x) || y.cartazes - x.cartazes);
-  const dia = (s) => (s ? s.slice(0, 10).split("-").reverse().join("/") : ""), sel = (id) => $("#" + id).selectedOptions[0].textContent;
-  const grupo = (m) => { const tot = [...m.values()].reduce((s, o) => s + val(o), 0) || 1; return [["#", "Nome", "Pedidos", "Cartazes", "Clientes", "% (" + sel("anaMet") + ")"], ...ord(m).map((o, k) => [k + 1, o.rot, o.ped.size, o.cartazes, o.cli.size, Math.round(1000 * val(o) / tot) / 10])]; };
+  const d = anaDados(), v = anaVal, ord = (m) => [...m.values()].sort((x, y) => v(y) - v(x) || y.cartazes - x.cartazes), sel = (id) => $("#" + id).selectedOptions[0].textContent;
+  const grupo = (m, tit) => { const tot = [...m.values()].reduce((s, o) => s + v(o), 0) || 1; return [["#", tit, "Pedidos", "Cartazes", "Clientes", "% (" + sel("anaMet") + ")"], ...ord(m).map((o, k) => [k + 1, o.rot, o.ped.size, o.cartazes, o.clis.size, Math.round(1000 * v(o) / tot) / 10])]; };
+  const filtros = Object.entries(ana.f).filter(([, x]) => x).map(([f, x]) => ANA_ROT[f] + ": " + x).join(" · ") || "—";
   const folhas = [
-    { nome: "Resumo", larg: [28, 34], linhas: [["Indicador", "Valor"], ["Período", sel("anaPer")], ["Comercial", sel("anaCom")], ["Pedidos incluídos", sel("anaEst")], ["Ordenado por", sel("anaMet")], ["Gerado em", new Date().toLocaleString("pt-PT")], ["Pedidos", d.ps.length], ["Cartazes", d.nCart], ["Artigos / códigos", d.art.size], ["Estruturas", d.estr.size], ["Composições", d.comp.size], ["Clientes", d.nCli]] },
-    { nome: "Códigos", larg: [6, 18, 34, 20, 30, 10, 10, 10, 14], linhas: [["#", "Código", "Artigo", "Estrutura", "Composição", "Pedidos", "Cartazes", "Clientes", "Último pedido"], ...ord(d.art).map((o, k) => [k + 1, o.rot, o.descricao || "", o.estrutura, o.composicao, o.ped.size, o.cartazes, o.cli.size, dia(o.ultimo)])] },
-    { nome: "Estruturas", larg: [6, 28, 10, 10, 10, 16], linhas: grupo(d.estr).map((r, i) => (i ? r : ["#", "Estrutura", ...r.slice(2)])) },
-    { nome: "Composições", larg: [6, 36, 10, 10, 10, 16], linhas: grupo(d.comp).map((r, i) => (i ? r : ["#", "Composição", ...r.slice(2)])) },
+    { nome: "Resumo", larg: [28, 40], linhas: [["Indicador", "Valor"], ["Período", sel("anaPer")], ["Comercial", sel("anaCom")], ["Pedidos incluídos", sel("anaEst")], ["Pesquisa", $("#anaPesq").value || "—"], ["Filtros ativos", filtros], ["Ordenado por", sel("anaMet")], ["Gerado em", new Date().toLocaleString("pt-PT")], ["Pedidos", d.ped.size], ["Cartazes", d.nCart], ["Códigos", d.art.size], ["Clientes", d.cli.size], ["Estruturas", d.estr.size], ["Composições", d.comp.size]] },
+    { nome: "Códigos", larg: [6, 18, 34, 20, 30, 10, 10, 10, 50, 14], linhas: [["#", "Código", "Artigo", "Estrutura", "Composição", "Pedidos", "Cartazes", "Clientes", "Quem pediu", "Último pedido"], ...ord(d.art).map((o, k) => [k + 1, o.rot, o.desc, o.estrut, o.comp, o.ped.size, o.cartazes, o.clis.size, [...o.clis.values()].sort((a, b) => b.cartazes - a.cartazes).map((c) => c.rot + " (" + c.cartazes + ")").join(", "), anaDia(o.ultimo)])] },
+    { nome: "Clientes", larg: [6, 34, 22, 10, 10, 18, 14, 10], linhas: [["#", "Cliente", "Comercial", "Pedidos", "Cartazes", "Códigos diferentes", "Último pedido", "Há (dias)"], ...ord(d.cli).map((o, k) => [k + 1, o.rot, o.com, o.ped.size, o.cartazes, o.cods.size, anaDia(o.ultimo), anaHa(o.ultimo)])] },
+    { nome: "Código x Cliente", larg: [18, 32, 20, 28, 34, 22, 10, 10, 14], linhas: [["Código", "Artigo", "Estrutura", "Composição", "Cliente", "Comercial", "Pedidos", "Cartazes", "Último pedido"], ...ord(d.art).flatMap((o) => [...o.clis.values()].sort((a, b) => b.cartazes - a.cartazes).map((c) => [o.rot, o.desc, o.estrut, o.comp, c.rot, c.com, c.ped.size, c.cartazes, anaDia(c.ultimo)]))] },
+    { nome: "Pedidos", larg: [12, 34, 22, 12, 10, 50], linhas: [["Data", "Cliente", "Comercial", "Estado", "Cartazes", "Códigos"], ...[...d.ped.values()].sort((a, b) => (b.p.criado_em > a.p.criado_em ? 1 : -1)).map((o) => [anaDia(o.p.criado_em), o.p.cliente, o.com, ESTADOS_CAR[o.p.estado] || o.p.estado, o.n, o.refs.join(", ")])] },
+    { nome: "Estruturas", larg: [6, 28, 10, 10, 10, 16], linhas: grupo(d.estr, "Estrutura") },
+    { nome: "Composições", larg: [6, 36, 10, 10, 10, 16], linhas: grupo(d.comp, "Composição") },
     { nome: "Por mês", larg: [12, 12], linhas: [["Mês", "Cartazes"], ...[...d.mes.entries()].sort().map(([m, n]) => [m, n])] }];
   const url = URL.createObjectURL(xlsxBlob(folhas)), a = document.createElement("a");
   a.href = url; a.download = "analise-cartazes-" + new Date().toISOString().slice(0, 10) + ".xlsx"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
