@@ -596,3 +596,4 @@ dialog#modalImp{width:min(900px,96vw);border-top:8px solid #7c3aed}
 .ana-tab th{position:sticky;top:0;background:#f3f4f6;text-align:left;padding:.35rem .5rem;white-space:nowrap}
 .ana-tab td{padding:.3rem .5rem;border-top:1px solid #e5e7eb}
 .ana-tab tr:nth-child(even) td{background:#f9fafb}
+.ana-acoes{display:flex;gap:.5rem;align-items:center}

@@ -2712,3 +2712,51 @@ function desenharAnaCar() {
 $("#btnAnaCar").onclick = () => { opcoesFiltroCom($("#anaCom"), new Set(pedidos.map((p) => p.comercial_id).filter(Boolean))); desenharAnaCar(); $("#modalAnaCar").showModal(); };
 $("#btnFecharAnaCar").onclick = () => $("#modalAnaCar").close();
 ["anaPer", "anaCom", "anaEst", "anaMet"].forEach((i) => { $("#" + i).onchange = desenharAnaCar; });
+
+
+/* ---------- Exportar a análise para Excel (.xlsx gerado no próprio browser, sem bibliotecas externas) ---------- */
+const crcTab = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (u) => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcTab[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipSimples(ficheiros) { // ficheiros: [{nome, txt}] — zip sem compressão
+  const te = new TextEncoder(), partes = [], central = []; let off = 0;
+  const u16 = (v) => [v & 255, (v >> 8) & 255], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  ficheiros.forEach((f) => {
+    const nome = te.encode(f.nome), dados = te.encode(f.txt), crc = crc32(dados);
+    const cab = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nome.length), ...u16(0)]);
+    partes.push(cab, nome, dados);
+    central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nome.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nome);
+    off += cab.length + nome.length + dados.length;
+  });
+  const tamC = central.reduce((s, x) => s + x.length, 0);
+  return new Blob([...partes, ...central, new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(ficheiros.length), ...u16(ficheiros.length), ...u32(tamC), ...u32(off), 0, 0])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+const xmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+const colXl = (i) => { let s = ""; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+function folhaXml(linhas, larg) { // linhas: array de arrays; a 1.ª é o cabeçalho (estilo 1); números ficam numéricos
+  const rows = linhas.map((r, i) => `<row r="${i + 1}">` + r.map((v, j) => { const ref = colXl(j) + (i + 1), st = i === 0 ? ' s="1"' : "";
+    return typeof v === "number" ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v ?? "")}</t></is></c>`; }).join("") + "</row>").join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`;
+}
+function xlsxBlob(folhas) { // folhas: [{nome, linhas, larg}]
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  return zipSimples([
+    { nome: "[Content_Types].xml", txt: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${folhas.map((f, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>` },
+    { nome: "_rels/.rels", txt: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { nome: "xl/workbook.xml", txt: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${ns} xmlns:r="${R}"><sheets>${folhas.map((f, i) => `<sheet name="${xmlEsc(f.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>` },
+    { nome: "xl/_rels/workbook.xml.rels", txt: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${folhas.map((f, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${folhas.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>` },
+    { nome: "xl/styles.xml", txt: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ${ns}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF103E62"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>` },
+    ...folhas.map((f, i) => ({ nome: `xl/worksheets/sheet${i + 1}.xml`, txt: folhaXml(f.linhas, f.larg) }))]);
+}
+$("#btnAnaXlsx").onclick = () => {
+  const d = anaDados(), met = $("#anaMet").value, val = (o) => (met === "pedidos" ? o.ped.size : o.cartazes), ord = (m) => [...m.values()].sort((x, y) => val(y) - val(x) || y.cartazes - x.cartazes);
+  const dia = (s) => (s ? s.slice(0, 10).split("-").reverse().join("/") : ""), sel = (id) => $("#" + id).selectedOptions[0].textContent;
+  const grupo = (m) => { const tot = [...m.values()].reduce((s, o) => s + val(o), 0) || 1; return [["#", "Nome", "Pedidos", "Cartazes", "Clientes", "% (" + sel("anaMet") + ")"], ...ord(m).map((o, k) => [k + 1, o.rot, o.ped.size, o.cartazes, o.cli.size, Math.round(1000 * val(o) / tot) / 10])]; };
+  const folhas = [
+    { nome: "Resumo", larg: [28, 34], linhas: [["Indicador", "Valor"], ["Período", sel("anaPer")], ["Comercial", sel("anaCom")], ["Pedidos incluídos", sel("anaEst")], ["Ordenado por", sel("anaMet")], ["Gerado em", new Date().toLocaleString("pt-PT")], ["Pedidos", d.ps.length], ["Cartazes", d.nCart], ["Artigos / códigos", d.art.size], ["Estruturas", d.estr.size], ["Composições", d.comp.size], ["Clientes", d.nCli]] },
+    { nome: "Códigos", larg: [6, 18, 34, 20, 30, 10, 10, 10, 14], linhas: [["#", "Código", "Artigo", "Estrutura", "Composição", "Pedidos", "Cartazes", "Clientes", "Último pedido"], ...ord(d.art).map((o, k) => [k + 1, o.rot, o.descricao || "", o.estrutura, o.composicao, o.ped.size, o.cartazes, o.cli.size, dia(o.ultimo)])] },
+    { nome: "Estruturas", larg: [6, 28, 10, 10, 10, 16], linhas: grupo(d.estr).map((r, i) => (i ? r : ["#", "Estrutura", ...r.slice(2)])) },
+    { nome: "Composições", larg: [6, 36, 10, 10, 10, 16], linhas: grupo(d.comp).map((r, i) => (i ? r : ["#", "Composição", ...r.slice(2)])) },
+    { nome: "Por mês", larg: [12, 12], linhas: [["Mês", "Cartazes"], ...[...d.mes.entries()].sort().map(([m, n]) => [m, n])] }];
+  const url = URL.createObjectURL(xlsxBlob(folhas)), a = document.createElement("a");
+  a.href = url; a.download = "analise-cartazes-" + new Date().toISOString().slice(0, 10) + ".xlsx"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
